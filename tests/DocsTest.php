@@ -194,7 +194,7 @@ final class DocsTest extends TestCase
     {
         $route = '/\\b(GET|POST|PUT|PATCH|DELETE)\\s+\\/[^\\s`"\']*/';
         // a bare API path between backticks or quotes (prose, tables, code blocks alike)
-        $path = '/[`"\']\\/(?:customer|account|bank|custody|trading|transaction|staking|applications|webhooks?|organization\\/|asset|ticker)(?:[\\/?{][^`"\']*)?[`"\']/';
+        $path = '/[`"\']\\/(?:customer|account|bank|custody|trading|transaction|staking|applications|webhooks?|organization\\/|asset|ticker|bot)(?:[\\/?{][^`"\']*)?[`"\']/';
         // the `path` of an ApikeyLog is a value the API returns ("GET /custody/…"), shown as such in apikeys.md
         $allowed = ['readme/resource/apikeys.md' => ['GET /custody/…']];
         $failures = [];

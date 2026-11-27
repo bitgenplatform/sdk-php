@@ -245,6 +245,55 @@ $apikeyLogs = [
     ['date' => 1701000060, 'path' => 'PUT /bank/CUSTOMER_UUID', 'payload' => '{"amount":"50.00","iban":"****"}', 'status' => 416, 'error' => '{"error":true,"message":"requested_amount_error","code":416}'],
 ];
 
+$botModule = [
+    'uuid' => 'MODULE_UUID', 'createdAt' => 1701100000, 'state' => 'ENABLED',
+    'extension' => ['uuid' => 'EXTENSION_UUID', 'state' => 'ENABLED', 'name' => 'auto-trading', 'category' => 'AI', 'label' => ['fr' => 'IA trading bot', 'en' => 'AI trading bot']],
+];
+$bots = [
+    'BOT_UUID' => [
+        'uuid' => 'BOT_UUID', 'createdAt' => 1701100000, 'state' => 'ENABLED', 'isAvailable' => true,
+        'login' => 'bot_xTsIUym8872s@YOUR_ORGANIZATION_SCOPE', 'applications' => [$botModule],
+    ],
+];
+
+$strategyGuards = [
+    'stopLoss' => true, 'stopLossPercent' => '10',
+    'takeProfit' => true, 'takeProfitPercent' => '25',
+    'trailingStop' => false, 'trailingStopPercent' => '8',
+    'orderLimits' => true, 'maxOrderPercent' => '25', 'minOrderAmount' => '10',
+    'autoPause' => true, 'autoPauseLoss' => '5', 'autoPauseStreak' => '3',
+];
+$strategies = [
+    'STRATEGY_UUID' => [
+        'uuid' => 'STRATEGY_UUID', 'updatedAt' => 1701100800, 'createdAt' => 1701100800, 'state' => 'RUNNING',
+        'organization' => ['uuid' => 'YOUR_ORGANIZATION_SCOPE', 'state' => 'ENABLED', 'name' => 'ACME', 'hub' => null],
+        'bot' => [
+            'uuid' => 'BOT_UUID', 'state' => 'ENABLED', 'login' => 'bot_xTsIUym8872s@YOUR_ORGANIZATION_SCOPE',
+            'account' => ['firstname' => 'Bot-xTsIUym8872s', 'lastname' => null, 'fin' => null],
+        ],
+        'name' => 'Large cap momentum', 'assets' => ['BTC', 'ETH'], 'capital' => '250.00', 'installment' => null,
+        'allocation' => 'AUTO', 'allocations' => [], 'reinvest' => true, 'risk' => 'DYNAMIC', 'frequency' => 'AUTO',
+        'endDate' => null, 'closing' => 'SELL_ALL', 'guards' => $strategyGuards, 'notifyMode' => 'THRESHOLDS',
+        'closedAt' => null, 'nextRunAt' => 1701174600, 'idleReason' => null, 'losingStreak' => 0,
+        'realisedGains' => '0.00', 'trades' => 2, 'engaged' => '150.00',
+    ],
+];
+$strategyCurves = [
+    'history' => [
+        'd' => [[1701165600, 160.95], [1701169200, 162.12], [1701172800, 162.81]],
+        'w' => [[1701100800, 0], [1701129600, 158.6], [1701172800, 162.81]],
+        'm' => [[1701100800, 0], [1701129600, 158.6], [1701172800, 162.81]],
+        'y' => [[1701100800, 0], [1701172800, 162.81]],
+        'all' => [[1701100800, 0], [1701172800, 162.81]],
+    ],
+    'performance' => ['d' => 1.16, 'w' => 8.54, 'm' => 8.54, 'y' => 8.54, 'all' => 8.54],
+    'benchmark' => ['d' => 0.04, 'w' => 0.47, 'm' => 0.47, 'y' => null, 'all' => null],
+];
+$strategyJournal = [
+    ['date' => 1701104400, 'event' => 'buy', 'reason' => null, 'asset' => 'ETH', 'amount' => '95.00', 'quantity' => '0.05', 'cash' => '95.00', 'order' => 'ORDER_UUID'],
+    ['date' => 1701104400, 'event' => 'guard', 'reason' => 'trailing_stop', 'asset' => 'BTC', 'amount' => null, 'quantity' => null, 'cash' => null, 'order' => 'ORDER_UUID'],
+];
+
 $segments = array_values(array_filter(explode('/', $path), static fn (string $s): bool => $s !== ''));
 
 if ($method === 'POST' && $segments === ['customer']) {
@@ -354,6 +403,40 @@ if ($method === 'POST' && $segments === ['customer']) {
     $key === null ? $error(404, 'unknown_apikey') : $answer(200, $key);
 } elseif ($method === 'GET' && count($segments) === 5 && $segments[0] === 'organization' && $segments[2] === 'apikeys' && $segments[4] === 'logs') {
     $answer(200, ['count' => count($apikeyLogs), 'items' => $apikeyLogs]);
+} elseif ($method === 'POST' && $segments === ['bot']) {
+    $answer(201, ['uuid' => 'BOT_UUID']);
+} elseif ($method === 'GET' && $segments === ['bot']) {
+    $answer(200, ['count' => count($bots), 'items' => array_values($bots)]);
+} elseif ($method === 'GET' && count($segments) === 3 && $segments[0] === 'bot' && $segments[2] === 'assign') {
+    $answer(200, ['count' => 1, 'items' => [$botModule]]);
+} elseif (in_array($method, ['PATCH', 'DELETE'], true) && count($segments) === 4 && $segments[0] === 'bot' && $segments[2] === 'assign') {
+    $answer(200, ['uuid' => rawurldecode($segments[1])]);
+} elseif ($method === 'GET' && count($segments) === 2 && $segments[0] === 'bot') {
+    $bot = $bots[rawurldecode($segments[1])] ?? null;
+    $bot === null ? $error(404, 'unknown_bot') : $answer(200, $bot);
+} elseif ($method === 'DELETE' && count($segments) === 2 && $segments[0] === 'bot') {
+    $answer(200, ['uuid' => rawurldecode($segments[1])]);
+} elseif ($method === 'POST' && $segments === ['extension', 'autotrading', 'strategy']) {
+    $answer(201, ['uuid' => 'STRATEGY_UUID']);
+} elseif ($method === 'GET' && $segments === ['extension', 'autotrading', 'strategies']) {
+    $answer(200, ['count' => count($strategies), 'items' => array_values($strategies)]);
+} elseif ($method === 'GET' && $segments === ['extension', 'autotrading', 'portfolio']) {
+    $answer(200, $strategyCurves + ['strategies' => 1, 'value' => '162.81', 'engaged' => '150.00', 'unrealised' => '12.81', 'realisedGains' => '0.00']);
+} elseif ($method === 'GET' && count($segments) === 5 && $segments[0] === 'extension' && $segments[1] === 'autotrading' && $segments[4] === 'history') {
+    $answer(200, $strategyCurves + [
+        'value' => '162.81', 'engaged' => '150.00', 'unrealised' => '12.81', 'realisedGains' => '0.00', 'trades' => 2,
+        'distribution' => [
+            ['asset' => 'ETH', 'amount' => '101.58', 'percent' => 62.39],
+            ['asset' => 'BTC', 'amount' => '61.23', 'percent' => 37.61],
+        ],
+    ]);
+} elseif ($method === 'GET' && count($segments) === 5 && $segments[0] === 'extension' && $segments[1] === 'autotrading' && $segments[4] === 'journal') {
+    $answer(200, ['count' => count($strategyJournal), 'items' => $strategyJournal]);
+} elseif ($method === 'GET' && count($segments) === 4 && $segments[0] === 'extension' && $segments[1] === 'autotrading' && $segments[2] === 'strategy') {
+    $strategy = $strategies[rawurldecode($segments[3])] ?? null;
+    $strategy === null ? $error(404, 'unknown_strategy') : $answer(200, $strategy);
+} elseif (in_array($method, ['PUT', 'PATCH'], true) && count($segments) === 4 && $segments[0] === 'extension' && $segments[1] === 'autotrading' && $segments[2] === 'strategy') {
+    $answer(200, []);
 } elseif ($method === 'GET' && $segments === ['asset']) {
     $answer(200, ['count' => count($assets), 'items' => array_values($assets)]);
 } elseif ($method === 'GET' && count($segments) === 2 && $segments[0] === 'asset') {

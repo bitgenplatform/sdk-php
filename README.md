@@ -1,4 +1,4 @@
-# bitgen/sdk — v1.0.6
+# bitgen/sdk — v1.1.0
 
 Official PHP SDK for the BITGEN API v4 — server-side, PHP 8.2+, no dependency beyond `ext-curl` and `ext-json`.
 Install it with `composer require bitgen/sdk`.
@@ -33,6 +33,8 @@ Resources, in the order of an integration:
 - [Connectors](readme/resource/core.md) — `$client->core`
 - [Webhooks](readme/resource/webhooks.md) — `$client->webhooks`
 - [API keys](readme/resource/apikeys.md) — `$client->apikeys`
+- [Bots](readme/resource/bot.md) — `$client->bot`
+- [Automated trading](readme/resource/autotrading.md) — `$client->autotrading`
 - [Assets](readme/resource/asset.md) — `$client->asset`
 
 ## License

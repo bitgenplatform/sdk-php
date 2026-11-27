@@ -180,7 +180,7 @@ final class WebhooksResourceTest extends TestCase
 
     public function testTheEventNamesOfTheContract(): void
     {
-        self::assertCount(33, WebhookEventName::VALUES);
+        self::assertCount(35, WebhookEventName::VALUES);
         self::assertSame('user.identity.step.validated', WebhookEventName::USER_IDENTITY_STEP_VALIDATED);
         self::assertSame('organization.identity.request', WebhookEventName::ORGANIZATION_IDENTITY_REQUEST);
         self::assertSame('alert.status', WebhookEventName::ALERT_STATUS);

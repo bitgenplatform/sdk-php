@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Bitgen\Sdk\Model;
 
-/** An organization as a transaction or a staking movement references it — `{ uuid, state, name, hub? }` */
+/** An organization as a transaction, a staking movement or a strategy references it — `{ uuid, state, name, hub? }` */
 final readonly class OrganizationSummary
 {
     public function __construct(

@@ -11,6 +11,8 @@ use Bitgen\Sdk\Http\Timeout;
 use Bitgen\Sdk\Resource\ApikeysResource;
 use Bitgen\Sdk\Resource\AssetResource;
 use Bitgen\Sdk\Resource\BankResource;
+use Bitgen\Sdk\Resource\AutotradingResource;
+use Bitgen\Sdk\Resource\BotResource;
 use Bitgen\Sdk\Resource\CoreResource;
 use Bitgen\Sdk\Resource\CustodyResource;
 use Bitgen\Sdk\Resource\CustomerResource;
@@ -22,7 +24,7 @@ use InvalidArgumentException;
 
 /**
  * Entry point of the SDK: one instance per API key, the resources hang off it (`$client->customer`, `$client->bank`, `$client->custody`,
- * `$client->trading`, `$client->transaction`, `$client->staking`, `$client->core`, `$client->webhooks`, `$client->apikeys`, `$client->asset`).
+ * `$client->trading`, `$client->transaction`, `$client->staking`, `$client->core`, `$client->webhooks`, `$client->apikeys`, `$client->asset`, `$client->bot`).
  * An invalid configuration throws an InvalidArgumentException here, before any request is sent.
  *
  * ```php
@@ -51,6 +53,10 @@ class BitgenClient
     public readonly ApikeysResource $apikeys;
     /** The catalogue of assets, tickers and EUR price histories */
     public readonly AssetResource $asset;
+    /** The technical customers the organization runs for its own account, and the modules they serve */
+    public readonly BotResource $bot;
+    /** The module that invests for the organization's own account: strategies, guard rails, curve, journal, portfolio */
+    public readonly AutotradingResource $autotrading;
 
     /**
      * @param string      $scope   uuid of the organization that owns the key (`BITGEN-Scope` header)
@@ -94,6 +100,8 @@ class BitgenClient
         $this->webhooks = new WebhooksResource($http);
         $this->apikeys = new ApikeysResource($http);
         $this->asset = new AssetResource($http);
+        $this->bot = new BotResource($http);
+        $this->autotrading = new AutotradingResource($http);
     }
 
     /** Non-empty printable ASCII (a header value) — the value itself is never echoed */

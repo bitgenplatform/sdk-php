@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Bitgen\Sdk\Model;
 
 /**
- * A user as a transaction or a staking movement references them — `{ uuid, state, login, account: { firstname, lastname, fin } }`:
+ * A user as a transaction, a staking movement or a strategy references them — `{ uuid, state, login, account: { firstname, lastname, fin } }`:
  * the customer (`owner`) or the compliance officer in charge (`assignee`). An `owner` carries the customer's `uuid`: it is accepted
  * wherever a customer is expected.
  */

@@ -9,6 +9,8 @@ use Bitgen\Sdk\Env;
 use Bitgen\Sdk\Resource\ApikeysResource;
 use Bitgen\Sdk\Resource\AssetResource;
 use Bitgen\Sdk\Resource\BankResource;
+use Bitgen\Sdk\Resource\AutotradingResource;
+use Bitgen\Sdk\Resource\BotResource;
 use Bitgen\Sdk\Resource\CoreResource;
 use Bitgen\Sdk\Resource\CustodyResource;
 use Bitgen\Sdk\Resource\CustomerResource;
@@ -35,6 +37,8 @@ final class BitgenClientTest extends TestCase
         self::assertInstanceOf(WebhooksResource::class, $client->webhooks);
         self::assertInstanceOf(ApikeysResource::class, $client->apikeys);
         self::assertInstanceOf(AssetResource::class, $client->asset);
+        self::assertInstanceOf(BotResource::class, $client->bot);
+        self::assertInstanceOf(AutotradingResource::class, $client->autotrading);
         self::assertInstanceOf(BitgenClient::class, new BitgenClient(scope: 'org-uuid', apiKey: 'k', env: Env::SANDBOX, timeout: 0));
         self::assertInstanceOf(BitgenClient::class, new BitgenClient(scope: 'org-uuid', apiKey: 'k', env: Env::LOCALHOST, port: 4000, timeout: 0.5));
         self::assertInstanceOf(BitgenClient::class, new BitgenClient(scope: 'org-uuid', apiKey: 'k', host: 'my-hostname', port: 8080, isSsl: false));

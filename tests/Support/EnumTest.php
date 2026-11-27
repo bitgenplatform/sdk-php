@@ -55,7 +55,7 @@ final class EnumTest extends TestCase
                 $classes[] = $class;
             }
         }
-        self::assertCount(25, $classes);   // Env, Asset + the 23 value classes of src/Model/ (mirror of the JS constants)
+        self::assertCount(38, $classes);   // Env, Asset + the 36 value classes of src/Model/ (mirror of the JS constants)
         foreach ($classes as $class) {
             $reflection = new \ReflectionClass($class);
             self::assertTrue($reflection->isFinal(), $class);
@@ -69,7 +69,7 @@ final class EnumTest extends TestCase
             self::assertSame($values, array_unique($values), $class . ': no duplicate value');
             self::assertContainsOnly('string', $values);
         }
-        self::assertCount(33, WebhookEventName::VALUES);
+        self::assertCount(35, WebhookEventName::VALUES);
         self::assertSame('btc', Asset::BTC);
         self::assertSame('sandbox', Env::SANDBOX);
     }

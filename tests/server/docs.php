@@ -272,7 +272,7 @@ $strategies = [
             'account' => ['firstname' => 'Bot-xTsIUym8872s', 'lastname' => null, 'fin' => null],
         ],
         'name' => 'Large cap momentum', 'assets' => ['BTC', 'ETH'], 'capital' => '250.00', 'installment' => null,
-        'allocation' => 'AUTO', 'allocations' => [], 'reinvest' => true, 'risk' => 'DYNAMIC', 'frequency' => 'AUTO',
+        'allocation' => 'AUTO', 'allocations' => [], 'risk' => 'DYNAMIC', 'frequency' => 'AUTO',
         'endDate' => null, 'closing' => 'SELL_ALL', 'guards' => $strategyGuards, 'notifyMode' => 'THRESHOLDS',
         'closedAt' => null, 'nextRunAt' => 1701174600, 'idleReason' => null, 'losingStreak' => 0,
         'realisedGains' => '0.00', 'trades' => 2, 'engaged' => '150.00',

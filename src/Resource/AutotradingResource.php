@@ -64,7 +64,6 @@ class AutotradingResource
         string|int|float|null $installment = null,
         ?string $endDate = null,
         ?string $allocation = null,
-        ?bool $reinvest = null,
         ?string $closing = null,
         ?string $notifyMode = null,
         ?bool $stopLoss = null,
@@ -81,7 +80,7 @@ class AutotradingResource
         string|int|float|null $autoPauseStreak = null,
     ): Created {
         $body = $this->frame(
-            $name, $capital, $risk, $frequency, $assets, $installment, $endDate, $allocation, $reinvest,
+            $name, $capital, $risk, $frequency, $assets, $installment, $endDate, $allocation,
             $closing, $notifyMode, $stopLoss, $stopLossPercent, $takeProfit, $takeProfitPercent,
             $trailingStop, $trailingStopPercent, $orderLimits, $maxOrderPercent, $minOrderAmount,
             $autoPause, $autoPauseLoss, $autoPauseStreak,
@@ -136,7 +135,6 @@ class AutotradingResource
         string|int|float|null $installment = null,
         ?string $endDate = null,
         ?string $allocation = null,
-        ?bool $reinvest = null,
         ?string $closing = null,
         ?string $notifyMode = null,
         ?bool $stopLoss = null,
@@ -153,7 +151,7 @@ class AutotradingResource
         string|int|float|null $autoPauseStreak = null,
     ): void {
         $body = $this->frame(
-            $name, $capital, $risk, $frequency, $assets, $installment, $endDate, $allocation, $reinvest,
+            $name, $capital, $risk, $frequency, $assets, $installment, $endDate, $allocation,
             $closing, $notifyMode, $stopLoss, $stopLossPercent, $takeProfit, $takeProfitPercent,
             $trailingStop, $trailingStopPercent, $orderLimits, $maxOrderPercent, $minOrderAmount,
             $autoPause, $autoPauseLoss, $autoPauseStreak,
@@ -251,7 +249,6 @@ class AutotradingResource
         string|int|float|null $installment,
         ?string $endDate,
         ?string $allocation,
-        ?bool $reinvest,
         ?string $closing,
         ?string $notifyMode,
         ?bool $stopLoss,
@@ -279,7 +276,6 @@ class AutotradingResource
             'endDate' => $endDate,
             // Only `AUTO` is accepted: the bot alone spreads the capital over the universe
             'allocation' => $allocation === null ? null : Enum::ensure($allocation, [StrategyAllocation::AUTO], 'allocation'),
-            'reinvest' => $reinvest,
             'closing' => $closing === null ? null : Enum::ensure($closing, StrategyClosing::VALUES, 'closing'),
             'notifyMode' => $notifyMode === null ? null : Enum::ensure($notifyMode, StrategyNotifyMode::VALUES, 'notifyMode'),
             'stopLoss' => $stopLoss,

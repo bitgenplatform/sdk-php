@@ -38,8 +38,6 @@ final readonly class Strategy
         /** `StrategyAllocation` lists the known values */
         public string $allocation,
         public array $allocations,
-        /** Whether the gains go back to work */
-        public bool $reinvest,
         /** `StrategyRisk` lists the known values */
         public string $risk,
         /** `StrategyFrequency` lists the known values */
@@ -84,7 +82,6 @@ final readonly class Strategy
             Cast::nullableString($data, 'installment'),
             Cast::string($data, 'allocation'),
             Cast::stringMap($data, 'allocations'),
-            Cast::bool($data, 'reinvest'),
             Cast::string($data, 'risk'),
             Cast::string($data, 'frequency'),
             Cast::nullableInt($data, 'endDate'),

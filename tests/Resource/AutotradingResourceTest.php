@@ -46,7 +46,7 @@ final class AutotradingResourceTest extends TestCase
             'account' => ['firstname' => 'Bot-xTsIUym8872s', 'lastname' => null, 'fin' => null],
         ],
         'name' => 'Large cap momentum', 'assets' => ['BTC', 'ETH'], 'capital' => '250.00', 'installment' => null,
-        'allocation' => 'AUTO', 'allocations' => [], 'reinvest' => true, 'risk' => 'DYNAMIC', 'frequency' => 'AUTO',
+        'allocation' => 'AUTO', 'allocations' => [], 'risk' => 'DYNAMIC', 'frequency' => 'AUTO',
         'endDate' => null, 'closing' => 'SELL_ALL', 'guards' => self::GUARDS, 'notifyMode' => 'THRESHOLDS',
         'closedAt' => null, 'nextRunAt' => 1701174600, 'idleReason' => null, 'losingStreak' => 0,
         'realisedGains' => '0.00', 'trades' => 2, 'engaged' => '150.00',
@@ -102,7 +102,6 @@ final class AutotradingResourceTest extends TestCase
             frequency: StrategyFrequency::AUTO,
             assets: ['BTC', 'ETH'],
             allocation: StrategyAllocation::AUTO,
-            reinvest: true,
             closing: StrategyClosing::SELL_ALL,
             notifyMode: StrategyNotifyMode::THRESHOLDS,
             // every numeric value differs from the others: a swapped argument between create() and frame() shows up
@@ -125,7 +124,7 @@ final class AutotradingResourceTest extends TestCase
         self::assertSame(self::STRATEGY, $created->uuid);
         self::assertSame([
             'name' => 'Large cap momentum', 'capital' => '250.00', 'risk' => 'DYNAMIC', 'frequency' => 'AUTO',
-            'assets' => ['BTC', 'ETH'], 'allocation' => 'AUTO', 'reinvest' => true, 'closing' => 'SELL_ALL',
+            'assets' => ['BTC', 'ETH'], 'allocation' => 'AUTO', 'closing' => 'SELL_ALL',
             'notifyMode' => 'THRESHOLDS', 'stopLoss' => true, 'stopLossPercent' => '11', 'takeProfit' => true,
             'takeProfitPercent' => '26', 'trailingStop' => false, 'trailingStopPercent' => '9',
             'orderLimits' => true, 'maxOrderPercent' => '31', 'minOrderAmount' => '13', 'autoPause' => true,
@@ -285,7 +284,6 @@ final class AutotradingResourceTest extends TestCase
             installment: '41.00',
             endDate: '2027-01-15',
             allocation: StrategyAllocation::AUTO,
-            reinvest: false,
             closing: StrategyClosing::KEEP,
             notifyMode: StrategyNotifyMode::DAILY,
             // distinct values again: this call has its own argument list to frame()
@@ -306,7 +304,7 @@ final class AutotradingResourceTest extends TestCase
         self::assertSame([
             'name' => 'Every field', 'capital' => '401.00', 'risk' => 'DCA', 'frequency' => 'WEEKLY',
             'assets' => ['BTC'], 'installment' => '41.00', 'endDate' => '2027-01-15', 'allocation' => 'AUTO',
-            'reinvest' => false, 'closing' => 'KEEP', 'notifyMode' => 'DAILY',
+            'closing' => 'KEEP', 'notifyMode' => 'DAILY',
             'stopLoss' => true, 'stopLossPercent' => '12', 'takeProfit' => false, 'takeProfitPercent' => '27',
             'trailingStop' => true, 'trailingStopPercent' => '7', 'orderLimits' => false,
             'maxOrderPercent' => '32', 'minOrderAmount' => '14', 'autoPause' => false,

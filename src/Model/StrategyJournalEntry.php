@@ -21,7 +21,7 @@ final readonly class StrategyJournalEntry
          * What the line is about, when it has one: an exit reason on a `guard` (`StrategyExitReason`),
          * `daily_loss` or `losing_streak` on a `paused`, `end_date` or `capital_consumed` on a `closing`,
          * the closing mode on a `closed` (`StrategyClosing`), an idle reason on an `idle`
-         * (`StrategyIdleReason`), and `order_refused`, `sale_not_executed`, `insufficient_funds` or
+         * (`StrategyIdleReason`), and `order_refused`, `sale_not_executed`, `buy_not_converted`, `insufficient_funds` or
          * `daily_buy_limit_exceeded` on a `failed`
          */
         public ?string $reason,

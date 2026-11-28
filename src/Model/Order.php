@@ -16,7 +16,7 @@ final readonly class Order
         public string $side,
         /** What was asked, as a string: EUR for a purchase (`"25.00"`), a crypto quantity for a sale */
         public string $amount,
-        /** The idempotency key given, or null */
+        /** The idempotency key of the order, or null */
         public ?string $reference,
         /** What the customer got, or null: the crypto quantity for a purchase, the EUR credited for a sale */
         public ?float $received,

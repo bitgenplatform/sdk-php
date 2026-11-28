@@ -7,7 +7,8 @@ namespace Bitgen\Sdk\Model;
 /**
  * The states of an order the contract lists — `Order::$state` is a string, compare it with `OrderState::DONE`.
  * A purchase goes `REGISTERED` → `EXECUTING` → `FILLED` → `DELIVERING` → `DONE`; a sale `REGISTERED` → `TRANSFERRING`
- * → `DEPOSITED` → `EXECUTING` → `FILLED` → `DONE`. `PARKED`: executed but nothing was received (terminal); `FAILED`.
+ * → `DEPOSITED` → `EXECUTING` → `FILLED` → `DONE`. `PARKED`: executed but nothing was received (terminal) — what is
+ * left on the exchange is sold and the EUR credited to the account; `FAILED`.
  */
 final class OrderState
 {

@@ -18,6 +18,8 @@ $client = new BitgenClient(
 
 Examples use `$client`, a `BitgenClient` configured with a login and a password ([Configuration](../configuration.md#session)).
 
+![Signing in with the SDK: the session opened, the second factor, the token carried, the session renewed and closed](../media/sign-in.svg)
+
 ## Methods
 
 | Method | What it does | Returns |

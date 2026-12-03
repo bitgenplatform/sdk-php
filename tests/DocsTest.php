@@ -58,12 +58,35 @@ final class DocsTest extends TestCase
     /**
      * What every example can take for granted: the autoloader, `$client` pointed at the documentation server
      * (an example that builds its own client simply reassigns it) and `$customer`, the `Created` of a customer.
+     * `$page` is the documentation page the example comes from: the one on signing in gets a client with a session.
      */
-    private static function prelude(): string
+    private static function prelude(string $page): string
     {
+        // The pages of a signed-in person need a session: their examples get a client that signs in
+        $session = [
+            'readme/resource/auth.md',
+            'readme/resource/account.md',
+            'readme/resource/organization.md',
+            'readme/resource/collaborator.md',
+            'readme/resource/invitation.md',
+            'readme/resource/search.md',
+            'readme/resource/core.md',
+            'readme/resource/extension.md',
+            'readme/resource/identity.md',
+            'readme/resource/apikeys.md',
+            'readme/resource/alert.md',
+            'readme/resource/customer.md',
+            'readme/resource/hub.md',
+            'readme/resource/transaction.md',
+            'readme/resource/custody.md',
+        ];
+        $credentials = in_array($page, $session, true)
+            ? "login: 'user@example.com', password: 'THEIR_PASSWORD'"
+            : "apiKey: 'YOUR_API_KEY'";
+
         return "<?php\n"
             . 'require ' . var_export(realpath(self::ROOT . '/vendor/autoload.php'), true) . ";\n"
-            . sprintf("\$client = new \\Bitgen\\Sdk\\BitgenClient(scope: 'YOUR_ORGANIZATION_SCOPE', apiKey: 'YOUR_API_KEY', host: '127.0.0.1', port: %d, isSsl: false);\n", self::$port)
+            . sprintf("\$client = new \\Bitgen\\Sdk\\BitgenClient(scope: 'YOUR_ORGANIZATION_SCOPE', %s, host: '127.0.0.1', port: %d, isSsl: false);\n", $credentials, self::$port)
             . "\$customer = new \\Bitgen\\Sdk\\Model\\Created('CUSTOMER_UUID');\n";
     }
 
@@ -106,6 +129,10 @@ final class DocsTest extends TestCase
     {
         $dir = sys_get_temp_dir() . '/bitgen-sdk-docs-' . getmypid();
         mkdir($dir);
+        // the examples run in this directory: the scans an identity example sends are there
+        file_put_contents($dir . '/recto.png', "\x89PNG\r\n\x1a\n");
+        file_put_contents($dir . '/verso.png', "\x89PNG\r\n\x1a\n");
+        file_put_contents($dir . '/proof-of-address.pdf', "%PDF-1.4\n");
         $count = 0;
         try {
             foreach (self::docs() as $doc) {
@@ -119,9 +146,9 @@ final class DocsTest extends TestCase
                     $count++;
                     self::assertStringStartsWith("<?php\n", $body, sprintf('%s, example %d: a PHP example starts with <?php', $page, $n));
                     $file = sprintf('%s/%s_%d.php', $dir, str_replace(['/', '.'], '_', $page), $n);
-                    file_put_contents($file, self::prelude() . substr($body, strlen("<?php\n")));
+                    file_put_contents($file, self::prelude($page) . substr($body, strlen("<?php\n")));
                     // stdout / stderr go to files: pipes could fill up and block a verbose example
-                    $process = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', $file], [1 => ['file', $file . '.out', 'w'], 2 => ['file', $file . '.err', 'w']], $pipes);
+                    $process = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', $file], [1 => ['file', $file . '.out', 'w'], 2 => ['file', $file . '.err', 'w']], $pipes, $dir);
                     self::assertIsResource($process);
                     $exit = proc_close($process);
                     $stdout = (string) file_get_contents($file . '.out');
@@ -212,6 +239,74 @@ final class DocsTest extends TestCase
             }
         }
         self::assertSame([], $failures, 'API routes and paths do not belong to the SDK documentation');
+    }
+
+    /**
+     * The model a page documents under `## Get`, and the table that must list its properties exactly
+     *
+     * @return array<string, class-string>
+     */
+    public static function mainModels(): array
+    {
+        return [
+            'account.md' => \Bitgen\Sdk\Model\Me::class,
+            'organization.md' => \Bitgen\Sdk\Model\Organization::class,
+            'collaborator.md' => \Bitgen\Sdk\Model\Collaboration::class,
+        ];
+    }
+
+    /**
+     * A property added to a model, or dropped from it, has to reach its page: the table of `## Get` is the
+     * contract of the read. Checked by reflection, so a model that changes without its page fails here.
+     */
+    public function testThePropertyTableListsEveryPropertyOfTheModel(): void
+    {
+        foreach (self::mainModels() as $page => $class) {
+            $text = file_get_contents(self::ROOT . '/readme/resource/' . $page);
+            self::assertIsString($text);
+            $documented = self::propertiesOf($text, 'Get');
+            self::assertNotSame([], $documented, $page . ': no property table under ## Get');
+
+            $real = array_map(
+                static fn (\ReflectionProperty $property): string => $property->getName(),
+                (new \ReflectionClass($class))->getProperties(\ReflectionProperty::IS_PUBLIC)
+            );
+            sort($real);
+            sort($documented);
+            self::assertSame($real, $documented, $page . ': the table of ## Get does not match ' . $class);
+        }
+    }
+
+    /**
+     * The properties an `## <section>` table lists
+     *
+     * @return list<string>
+     */
+    private static function propertiesOf(string $text, string $section): array
+    {
+        $parts = preg_split('/^## /m', $text);
+        self::assertIsArray($parts);
+        foreach ($parts as $part) {
+            if (!str_starts_with($part, $section)) {
+                continue;
+            }
+            if (preg_match('/^\|\s*Property\s*\|.*\n\|[-| ]+\n((?:\|.*\n)+)/m', $part, $table) !== 1) {
+                continue;
+            }
+            $names = [];
+            foreach (explode("\n", $table[1]) as $row) {
+                $cells = explode('|', $row);
+                if (count($cells) < 2) {
+                    continue;
+                }
+                preg_match_all('/`\$?([A-Za-z0-9_]+)`/', $cells[1], $found);
+                $names = array_merge($names, $found[1]);
+            }
+
+            return $names;
+        }
+
+        return [];
     }
 
     public function testTheReadmeTitleCarriesTheVersion(): void

@@ -11,13 +11,13 @@ use Bitgen\Sdk\BitgenClient;
 use Bitgen\Sdk\Env;
 
 $client = new BitgenClient(
-    scope: 'YOUR_ORGANIZATION_SCOPE',   // uuid of the organization that owns the key
+    scope: 'YOUR_ORGANIZATION_SCOPE',   // uuid of the organization
     apiKey: 'YOUR_API_KEY',
     env: Env::SANDBOX,                  // Env::PRODUCTION by default
 );
 ```
 
-One instance per API key, reused for every call. `scope`, `apiKey`, environments and the other options are detailed in [Configuration](configuration.md).
+One instance per set of credentials — an API key, or the login and password of a user ([Sign in](resource/auth.md)) — reused for every call. `scope`, `apiKey`, environments and the other options are detailed in [Configuration](configuration.md).
 
 ## 2. Create a customer
 

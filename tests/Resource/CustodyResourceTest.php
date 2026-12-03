@@ -7,6 +7,7 @@ namespace Bitgen\Sdk\Tests\Resource;
 use Bitgen\Sdk\Asset;
 use Bitgen\Sdk\Exception\BitgenException;
 use Bitgen\Sdk\Http\HttpClient;
+use Bitgen\Sdk\Http\SessionCredentials;
 use Bitgen\Sdk\Model\AssetRef;
 use Bitgen\Sdk\Model\Created;
 use Bitgen\Sdk\Model\OrderUser;
@@ -224,5 +225,41 @@ final class CustodyResourceTest extends TestCase
         self::assertTypeError(fn () => $this->custody->wallets(new \stdClass())); // @phpstan-ignore argument.type
         self::assertTypeError(fn () => $this->custody->wallet('c-1', new Created('asset-eth'))); // @phpstan-ignore argument.type
         self::assertCount($sent, $this->transport->requests);
+    }
+
+    public function testTheWalletActionsPatchTheWalletWithASession(): void
+    {
+        $session = new CustodyResource(new HttpClient($this->transport, 'org-uuid', new SessionCredentials(null, null, false, 'session-access-token'), 'https://api.test', 1000, 'ua'));
+        foreach (['freeze', 'unfreeze', 'resync', 'dismiss'] as $action) {
+            $this->transport->willAnswer(200, '[]');
+            $session->{$action}('c-1', 'ETH');
+            self::assertSame('PATCH', $this->transport->last()['method']);
+            self::assertSame('https://api.test/custody/c-1/ETH', $this->transport->last()['url']);
+            self::assertSame(['action' => $action], json_decode((string) $this->transport->last()['body'], true, 512, JSON_THROW_ON_ERROR));
+            self::assertSame('Bearer session-access-token', $this->transport->last()['headers']['Authorization']);
+            $this->transport->willAnswer(200, '[]');
+            $session->{$action}(new Created('c-1'), new AssetRef('asset-eth', 'ETH', 'Ethereum'));
+            self::assertSame('https://api.test/custody/c-1/asset-eth', $this->transport->last()['url']);
+        }
+        $this->transport->willAnswer(423, self::json(['error' => true, 'message' => 'custody_lock_unavailable', 'code' => 423]));
+        try {
+            $session->resync('c-1', 'ETH');
+            self::fail('expected a BitgenException');
+        } catch (BitgenException $e) {
+            self::assertSame('custody_lock_unavailable', $e->errorCode);
+        }
+    }
+
+    public function testTheWalletActionsNeedASession(): void
+    {
+        foreach (['freeze', 'unfreeze', 'resync', 'dismiss'] as $action) {
+            try {
+                $this->custody->{$action}('c-1', 'ETH');
+                self::fail('expected an InvalidArgumentException');
+            } catch (InvalidArgumentException $e) {
+                self::assertSame('$client->custody->' . $action . '() needs a session: give a login and a password, or a token, in the configuration', $e->getMessage());
+            }
+        }
+        self::assertSame([], $this->transport->requests);
     }
 }

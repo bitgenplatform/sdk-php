@@ -18,7 +18,7 @@ final class Path
      */
     public static function segment(string $value, string $name): string
     {
-        if (trim($value) === '') {
+        if (Text::isBlank($value)) {
             throw new InvalidArgumentException(sprintf('%s must be a non-empty string', $name));
         }
         if ($value === '.' || $value === '..') {

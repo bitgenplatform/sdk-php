@@ -25,7 +25,8 @@ use Bitgen\Sdk\Support\UserId;
 use InvalidArgumentException;
 
 /**
- * `/custody` — the crypto wallets of each customer, per asset (`$client->custody`).
+ * `/custody` — the crypto wallets of each customer, per asset (`$client->custody`). Freezing a wallet and reconciling it
+ * with the custodian are the compliance's, with a session.
  * `$user` is a customer — or the uuid of the organization (the scope) for its treasury wallets, read-only.
  *
  * @phpstan-import-type UserRef from UserId
@@ -123,5 +124,69 @@ class CustodyResource
     private static function asset(string|Asset|AssetRef $asset): string
     {
         return Path::segment(AssetId::resolve($asset), 'asset');
+    }
+
+    /**
+     * Freezes the wallet of a customer: nothing leaves it, and a deposit is held for the compliance. A session of the compliance
+     *
+     * @param UserRef $user
+     *
+     * @throws BitgenException          the API answered an error, or no HTTP answer was received
+     * @throws InvalidArgumentException an argument is invalid, or the client carries an API key — nothing was sent
+     */
+    public function freeze(string|Created|Customer|Account|UserSummary|OrderUser $user, string|Asset|AssetRef $asset): void
+    {
+        $this->adjust('freeze', $user, $asset);
+    }
+
+    /**
+     * Unfreezes the wallet of a customer. A session of the compliance
+     *
+     * @param UserRef $user
+     *
+     * @throws BitgenException          the API answered an error, or no HTTP answer was received
+     * @throws InvalidArgumentException an argument is invalid, or the client carries an API key — nothing was sent
+     */
+    public function unfreeze(string|Created|Customer|Account|UserSummary|OrderUser $user, string|Asset|AssetRef $asset): void
+    {
+        $this->adjust('unfreeze', $user, $asset);
+    }
+
+    /**
+     * Sets the balance of the wallet of a customer to what the custodian holds for it — the books follow the custodian. A session of the compliance
+     *
+     * @param UserRef $user
+     *
+     * @throws BitgenException          the API answered an error, or no HTTP answer was received
+     * @throws InvalidArgumentException an argument is invalid, or the client carries an API key — nothing was sent
+     */
+    public function resync(string|Created|Customer|Account|UserSummary|OrderUser $user, string|Asset|AssetRef $asset): void
+    {
+        $this->adjust('resync', $user, $asset);
+    }
+
+    /**
+     * Acknowledges a surplus at the custodian, the balance untouched. A session of the compliance
+     *
+     * @param UserRef $user
+     *
+     * @throws BitgenException          the API answered an error, or no HTTP answer was received
+     * @throws InvalidArgumentException an argument is invalid, or the client carries an API key — nothing was sent
+     */
+    public function dismiss(string|Created|Customer|Account|UserSummary|OrderUser $user, string|Asset|AssetRef $asset): void
+    {
+        $this->adjust('dismiss', $user, $asset);
+    }
+
+    /**
+     * @param UserRef $user
+     *
+     * @throws BitgenException
+     * @throws InvalidArgumentException
+     */
+    private function adjust(string $action, string|Created|Customer|Account|UserSummary|OrderUser $user, string|Asset|AssetRef $asset): void
+    {
+        $this->http->requireSession('$client->custody->' . $action . '()');
+        $this->http->patch('/custody/' . Path::segment(UserId::resolve($user), 'user') . '/' . Path::segment(AssetId::resolve($asset), 'asset'), ['action' => $action]);
     }
 }

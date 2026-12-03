@@ -28,7 +28,7 @@ final class UserId
     public static function resolve(string|Created|Customer|Account|UserSummary|OrderUser $user): string
     {
         $value = is_string($user) ? $user : $user->uuid;
-        if (trim($value) === '') {
+        if (Text::isBlank($value)) {
             throw new InvalidArgumentException('user must be a non-empty uuid or email, or a model with a non-empty uuid');
         }
 

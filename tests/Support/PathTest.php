@@ -20,7 +20,7 @@ final class PathTest extends TestCase
 
     public function testEmptyAndDotSegmentsAreRefused(): void
     {
-        foreach (['', '  '] as $value) {
+        foreach (['', '  ', "\u{00A0}", "\u{3000}\t"] as $value) {
             try {
                 Path::segment($value, 'asset');
                 self::fail('expected an InvalidArgumentException');

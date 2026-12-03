@@ -8,12 +8,14 @@ use Bitgen\Sdk\BitgenClient;
 use Bitgen\Sdk\Env;
 use Bitgen\Sdk\Resource\ApikeysResource;
 use Bitgen\Sdk\Resource\AssetResource;
+use Bitgen\Sdk\Resource\AuthResource;
 use Bitgen\Sdk\Resource\BankResource;
 use Bitgen\Sdk\Resource\AutotradingResource;
 use Bitgen\Sdk\Resource\BotResource;
 use Bitgen\Sdk\Resource\CoreResource;
 use Bitgen\Sdk\Resource\CustodyResource;
 use Bitgen\Sdk\Resource\CustomerResource;
+use Bitgen\Sdk\Resource\HubResource;
 use Bitgen\Sdk\Resource\StakingResource;
 use Bitgen\Sdk\Resource\TradingResource;
 use Bitgen\Sdk\Resource\TransactionResource;
@@ -27,6 +29,7 @@ final class BitgenClientTest extends TestCase
     public function testValidConfigurationsBuild(): void
     {
         $client = new BitgenClient(scope: 'org-uuid', apiKey: 'k');
+        self::assertInstanceOf(AuthResource::class, $client->auth);
         self::assertInstanceOf(CustomerResource::class, $client->customer);
         self::assertInstanceOf(BankResource::class, $client->bank);
         self::assertInstanceOf(CustodyResource::class, $client->custody);
@@ -39,9 +42,24 @@ final class BitgenClientTest extends TestCase
         self::assertInstanceOf(AssetResource::class, $client->asset);
         self::assertInstanceOf(BotResource::class, $client->bot);
         self::assertInstanceOf(AutotradingResource::class, $client->autotrading);
+        self::assertInstanceOf(HubResource::class, $client->hub);
         self::assertInstanceOf(BitgenClient::class, new BitgenClient(scope: 'org-uuid', apiKey: 'k', env: Env::SANDBOX, timeout: 0));
         self::assertInstanceOf(BitgenClient::class, new BitgenClient(scope: 'org-uuid', apiKey: 'k', env: Env::LOCALHOST, port: 4000, timeout: 0.5));
         self::assertInstanceOf(BitgenClient::class, new BitgenClient(scope: 'org-uuid', apiKey: 'k', host: 'my-hostname', port: 8080, isSsl: false));
+        // a login and a password instead of a key, a token of a session already open, and a password with accents
+        self::assertInstanceOf(BitgenClient::class, new BitgenClient(scope: 'org-uuid', login: 'user@example.com', password: 'secret'));
+        self::assertInstanceOf(BitgenClient::class, new BitgenClient(scope: 'org-uuid', login: 'user@example.com', password: 'clé-àé', remember: true));
+        self::assertInstanceOf(BitgenClient::class, new BitgenClient(scope: 'org-uuid', token: 'a-session-token'));
+    }
+
+    public function testUseScopeMovesTheCallsToAnotherOrganization(): void
+    {
+        $client = new BitgenClient(scope: 'org-uuid', apiKey: 'k');
+        $client->useScope('other-org');
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('scope must be a non-empty string');
+        $client->useScope('');
     }
 
     /** @param array<string, mixed> $config */
@@ -71,6 +89,15 @@ final class BitgenClientTest extends TestCase
         yield 'infinite timeout' => [['scope' => 's', 'apiKey' => 'k', 'timeout' => INF], '/^timeout must be a number of seconds/'];
         yield 'nan timeout' => [['scope' => 's', 'apiKey' => 'k', 'timeout' => NAN], '/^timeout must be a number of seconds/'];
         yield 'too large timeout' => [['scope' => 's', 'apiKey' => 'k', 'timeout' => 2_147_484], '/^timeout must be a number of seconds/'];
+        yield 'no credentials' => [['scope' => 's'], '/^exactly one of apiKey, login with password, and token is needed$/'];
+        yield 'key and login' => [['scope' => 's', 'apiKey' => 'k', 'login' => 'u@e.c', 'password' => 'p'], '/^exactly one of apiKey, login with password, and token is needed$/'];
+        yield 'key and token' => [['scope' => 's', 'apiKey' => 'k', 'token' => 't'], '/^exactly one of apiKey, login with password, and token is needed$/'];
+        yield 'token and login' => [['scope' => 's', 'token' => 't', 'login' => 'u@e.c', 'password' => 'p'], '/^exactly one of apiKey, login with password, and token is needed$/'];
+        yield 'login without password' => [['scope' => 's', 'login' => 'u@e.c'], '/^password must be a non-empty string$/'];
+        yield 'password without login' => [['scope' => 's', 'password' => 'p'], '/^login must be a non-empty string$/'];
+        yield 'blank login' => [['scope' => 's', 'login' => '  ', 'password' => 'p'], '/^login must be a non-empty string$/'];
+        yield 'empty token' => [['scope' => 's', 'token' => ''], '/^token must be a non-empty string$/'];
+        yield 'non-ascii token' => [['scope' => 's', 'token' => "tok\n"], '/^token contains invalid characters/'];
     }
 
     public function testInvalidValuesAreNeverEchoed(): void

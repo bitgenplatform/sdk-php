@@ -8,6 +8,7 @@ use Bitgen\Sdk\Exception\BitgenException;
 use Bitgen\Sdk\Http\HttpClient;
 use Bitgen\Sdk\Model\Account;
 use Bitgen\Sdk\Model\Cast;
+use Bitgen\Sdk\Model\Collaboration;
 use Bitgen\Sdk\Model\Created;
 use Bitgen\Sdk\Model\Customer;
 use Bitgen\Sdk\Model\Locale;
@@ -21,7 +22,8 @@ use Bitgen\Sdk\Support\UserId;
 use InvalidArgumentException;
 
 /**
- * `/customer`, `/account` — the customers of the organization (`$client->customer`).
+ * `/customer`, `/account` — the customers of the organization (`$client->customer`). Freezing an account and
+ * writing its address are the compliance's, with a session.
  *
  * @phpstan-import-type UserRef from UserId
  */
@@ -127,6 +129,80 @@ class CustomerResource
         $action = self::compact(['theme' => $theme, 'locale' => self::locale($locale)]);
         $body = self::compact(['action' => $action === [] ? null : $action, 'notifications' => $notifications]);
         $this->http->put('/account/' . Path::segment(UserId::resolve($user), 'user'), $body);
+    }
+
+    /**
+     * Freezes an account, by uuid: every session of it ends, and it stays blocked until `unfreeze()`. A session of
+     * the compliance
+     *
+     * @param UserRef $user
+     *
+     * @throws BitgenException          the API answered an error, or no HTTP answer was received
+     * @throws InvalidArgumentException an argument is invalid, or the client carries an API key — nothing was sent
+     */
+    public function freeze(string|Created|Customer|Account|UserSummary|OrderUser $user): void
+    {
+        $this->http->requireSession('$client->customer->freeze()');
+        $this->http->patch('/account/freeze/' . Path::segment(UserId::resolve($user), 'user'));
+    }
+
+    /**
+     * Makes an account, by uuid, `ENABLED` — whatever its state, frozen or not: only unfreeze an account you froze.
+     * A session of the compliance
+     *
+     * @param UserRef $user
+     *
+     * @throws BitgenException          the API answered an error, or no HTTP answer was received
+     * @throws InvalidArgumentException an argument is invalid, or the client carries an API key — nothing was sent
+     */
+    public function unfreeze(string|Created|Customer|Account|UserSummary|OrderUser $user): void
+    {
+        $this->http->requireSession('$client->customer->unfreeze()');
+        $this->http->patch('/account/unfreeze/' . Path::segment(UserId::resolve($user), 'user'));
+    }
+
+    /**
+     * The postal address of an account, in the three forms of `$client->account->address()` — a session of the
+     * compliance
+     *
+     * @param UserRef $user
+     *
+     * @throws BitgenException          the API answered an error, or no HTTP answer was received
+     * @throws InvalidArgumentException an argument is invalid, or the client carries an API key — nothing was sent
+     */
+    public function address(
+        string|Created|Customer|Account|UserSummary|OrderUser $user,
+        ?string $address = null,
+        ?string $uuid = null,
+        ?string $main = null,
+        ?bool $asDefault = null,
+    ): void {
+        $this->http->requireSession('$client->customer->address()');
+        $this->http->put('/account/address/' . Path::segment(UserId::resolve($user), 'user'), self::compact([
+            'address' => $address,
+            'uuid' => $uuid,
+            'main' => $main,
+            'asDefault' => $asDefault,
+        ]));
+    }
+
+    /**
+     * The links of an account, active ones — revoked ones with `$includeRevoked`. Only the links to the
+     * organizations the caller may read the people of are answered. Not paginated
+     *
+     * @param UserRef $user
+     *
+     * @return Page<Collaboration>
+     *
+     * @throws BitgenException          the API answered an error, or no HTTP answer was received
+     * @throws InvalidArgumentException an argument is invalid — nothing was sent
+     */
+    public function collaborations(string|Created|Customer|Account|UserSummary|OrderUser $user, ?bool $includeRevoked = null): Page
+    {
+        return Page::fromArray(
+            Cast::answer($this->http->get('/account/' . Path::segment(UserId::resolve($user), 'user') . '/collaborations', ['includeRevoked' => $includeRevoked])),
+            Collaboration::fromArray(...),
+        );
     }
 
     /**

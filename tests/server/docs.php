@@ -235,8 +235,8 @@ $deliveries = [
 ];
 
 $apikeys = [
-    'APIKEY_UUID' => [
-        'uuid' => 'APIKEY_UUID', 'state' => 'ENABLED', 'name' => 'backend', 'permissions' => ['customer.read', 'customer.write', 'bank.read', 'custody.read', 'custody.write', 'trading.read', 'trading.write'], 'expireAt' => 1735689600, 'createdAt' => 1699000000,
+    '3f6c2a9e-8b14-4d27-9e05-c1a7b4d3e812' => [
+        'uuid' => '3f6c2a9e-8b14-4d27-9e05-c1a7b4d3e812', 'state' => 'ENABLED', 'name' => 'backend', 'permissions' => ['customer.read', 'customer.write', 'bank.read', 'custody.read', 'custody.write', 'trading.read', 'trading.write'], 'expireAt' => 1735689600, 'createdAt' => 1699000000,
         'organization' => ['uuid' => 'YOUR_ORGANIZATION_SCOPE', 'state' => 'ENABLED', 'name' => 'ACME', 'hub' => null, 'owner' => ['uuid' => 'owner-1', 'login' => 'ceo@acme.fr', 'firstname' => 'Anne', 'lastname' => 'Martin']],
     ],
 ];
@@ -294,12 +294,180 @@ $strategyJournal = [
     ['date' => 1701104400, 'event' => 'guard', 'reason' => 'trailing_stop', 'asset' => 'BTC', 'amount' => null, 'quantity' => null, 'cash' => null, 'order' => 'ORDER_UUID'],
 ];
 
+$fees = [
+    'deposit' => ['percent' => -1, 'fiat' => -1], 'transaction' => ['percent' => -1, 'fiat' => -1],
+    'staking' => ['percent' => -1, 'fiat' => -1], 'custody' => ['percent' => -1, 'fiat' => -1],
+    'exit' => ['percent' => -1, 'fiat' => -1],
+];
+$hubBrief = ['uuid' => 'hub-1', 'state' => 'ENABLED', 'name' => 'HUB', 'options' => []];
+$hubDetails = ['uuid' => 'hub-1', 'updatedAt' => 1_700_000_000, 'createdAt' => 1_700_000_000, 'state' => 'ENABLED', 'isAvailable' => true, 'name' => 'HUB', 'options' => []];
+$owner = ['uuid' => 'CUSTOMER_UUID', 'login' => 'jean@valjean.fr', 'firstname' => 'Jean', 'lastname' => 'Valjean'];
+$organizationCore = [
+    'name' => 'ACME', 'registrationNumber' => '834477747', 'vat' => 'FR23834477747',
+    'options' => ['canMandate' => false, 'openApi' => true], 'mode' => 'enterprise', 'fees' => $fees, 'owner' => $owner,
+];
+$organizationFull = array_merge([
+    'uuid' => 'YOUR_ORGANIZATION_SCOPE', 'createdAt' => 1_700_000_000, 'state' => 'ENABLED',
+    'address' => ['uuid' => 'address-2', 'address' => '470 Prom. des Anglais, 06200 Nice'], 'hub' => $hubDetails,
+], $organizationCore);
+$organizationListed = array_merge([
+    'uuid' => 'YOUR_ORGANIZATION_SCOPE', 'createdAt' => 1_700_000_000, 'state' => 'ENABLED',
+    'address' => '470 Prom. des Anglais, 06200 Nice', 'hub' => $hubBrief,
+], $organizationCore);
+$collaborationLink = [
+    'uuid' => 'COLLABORATION_UUID', 'state' => 'WAIT',
+    'invitation' => ['state' => 'SENT', 'email' => 'jean@valjean.fr', 'firstname' => 'Jean', 'lastname' => 'Valjean'],
+    'roles' => ['ROLE_ADMIN'], 'mandate' => 'NONE', 'mandatedAt' => null,
+];
+// the keys in the order the API answers them: `organizations` and `client` sit before `setup`
+$me = [
+    'uuid' => $account['uuid'],
+    'identity' => $account['identity'],
+    'business' => $account['business'],
+    'organizations' => [array_merge($organizationFull, ['collaboration' => $collaborationLink])],
+    'account' => $account['account'],
+    'notifications' => $account['notifications'],
+    'client' => ['roles' => ['ROLE_USER'], 'hasTfa' => false, 'hasPhishing' => false, 'isValid' => true, 'tfa' => ['secret' => 'CX23AO5GUQ7QRUJ67MVV', 'qrc' => 'otpauth://totp/BITGEN:account']],
+    'setup' => $account['setup'],
+    'session' => ['accessToken' => 'A_SESSION_TOKEN', 'sessionStartAt' => 1_700_000_000, 'sessionEndAt' => 1_700_003_600, 'rememberMe' => false, 'data' => []],
+];
+unset($me['organizations'][0]['createdAt']);
+$collaborationFull = [
+    'uuid' => 'COLLABORATION_UUID', 'createdAt' => 1_700_000_000, 'state' => 'ENABLED',
+    'collaborator' => ['uuid' => 'CUSTOMER_UUID', 'state' => 'ENABLED', 'login' => 'jean@valjean.fr', 'bot' => false],
+    'manager' => ['uuid' => 'MANAGER_UUID', 'state' => 'ENABLED', 'login' => 'manager@acme.fr', 'bot' => false],
+    'organization' => ['uuid' => 'YOUR_ORGANIZATION_SCOPE', 'createdAt' => 1_700_000_000, 'state' => 'ENABLED', 'hub' => $hubBrief, 'name' => 'ACME', 'mode' => 'enterprise', 'owner' => $owner],
+    'invitation' => null, 'roles' => ['ROLE_EMPLOYEE'], 'mandate' => 'NONE', 'mandatedAt' => null,
+];
+// `GET /config/{organization}`: the configuration of an organization, every key the API knows
+$configuration = [
+    'uuid' => 'CONFIGURATION_UUID', 'state' => 'CREATED',
+    'data' => [
+        'global' => [
+            'domain' => 'app.acme.fr', 'user_can_actions' => true,
+            'users_notifications' => ['identity_validated' => true, 'identity_step_rejected' => true, 'identity_step_requested' => true, 'identity_renewed' => true, 'identity_expiring' => true, 'bank_credited' => false, 'custody_received' => true, 'trading_sell_credited' => false],
+            'apps_access' => ['bitgen_cgp' => true],
+        ],
+        'interface' => ['logo' => 'data:image/png;base64,iVBORw0=', 'color' => '#1A1145', 'textColor' => '#FFFFFF'],
+    ],
+];
+$personDoc = [
+    'uuid' => 'CUSTOMER_UUID', 'createdAt' => 1_700_000_000, 'state' => 'ENABLED', 'isAvailable' => true, 'login' => 'jean@valjean.fr',
+    'account' => customerAccount(), 'client' => ['roles' => ['ROLE_USER'], 'hasTfa' => false, 'hasPhishing' => false, 'isValid' => true],
+    'action' => ['setup' => setup()], 'identity' => identity('KYC'), 'canLogin' => true, 'bot' => false,
+    'collaborations' => [
+        'collaborator' => [['uuid' => 'COLLABORATION_UUID', 'state' => 'WAIT', 'roles' => ['ROLE_EMPLOYEE'], 'organization' => 'ACME', 'organizationUuid' => 'YOUR_ORGANIZATION_SCOPE', 'manager' => 'MANAGER_UUID']],
+        'manager' => [['uuid' => 'COLLABORATION_UUID', 'state' => 'WAIT', 'mandate' => 'NONE', 'mandatedUntil' => null, 'account' => 'jean@valjean.fr', 'organizationUuid' => 'YOUR_ORGANIZATION_SCOPE', 'roles' => ['ROLE_EMPLOYEE']]],
+    ],
+];
+$collaboratorDoc = $personDoc;
+unset($collaboratorDoc['isAvailable']);
+
 $segments = array_values(array_filter(explode('/', $path), static fn (string $s): bool => $s !== ''));
 
 if ($method === 'POST' && $segments === ['customer']) {
     $answer(201, ['uuid' => 'CUSTOMER_UUID']);
 } elseif ($method === 'GET' && $segments === ['customer']) {
     $answer(200, ['count' => 1, 'items' => [$customer]]);
+} elseif (in_array($method, ['POST', 'PATCH'], true) && $segments === ['account', 'login']) {
+    // A sign-in: the account with its session, or the second factor to come for an account that carries one
+    $body = json_decode((string) file_get_contents('php://input'), true);
+    $login = is_array($body) ? ($body['login'] ?? null) : null;
+    if ($method === 'POST' && $login === 'tfa@example.com') {
+        $answer(202, ['token' => 'A_TFA_TOKEN', 'checker' => 'tfa', 'isAuth' => false]);
+    } else {
+        $remember = is_array($body) && ($body['remember'] ?? false) === true;
+        $answer(202, array_merge($account, [
+            'session' => [
+                'accessToken' => 'A_SESSION_TOKEN',
+                'sessionStartAt' => 1_700_000_000,
+                'sessionEndAt' => 1_700_000_000 + ($remember ? 604800 : 3600),
+                'rememberMe' => $remember,
+                'data' => [],
+            ],
+        ]));
+    }
+} elseif ($method === 'DELETE' && $segments === ['account', 'login', 'logout']) {
+    $answer(202, []);
+} elseif (in_array($method, ['POST', 'PATCH'], true) && $segments === ['account', 'security', 'password']) {
+    $answer(202, []);
+} elseif ($method === 'POST' && $segments === ['account', 'register']) {
+    $answer(201, ['uuid' => 'CUSTOMER_UUID']);
+} elseif ($method === 'PATCH' && $segments === ['account', 'register']) {
+    // An activation opens a session, unless the account may not sign in
+    $answer(202, array_merge($me, ['uuid' => 'CUSTOMER_UUID']));
+} elseif ($method === 'GET' && $segments === ['account']) {
+    $answer(200, $me);
+} elseif (in_array($method, ['PUT', 'DELETE'], true) && $segments === ['account']) {
+    $answer(200, []);
+} elseif ($method === 'GET' && $segments === ['account', 'collaborations']) {
+    $answer(200, ['count' => 1, 'items' => [$collaborationFull]]);
+} elseif ($method === 'PUT' && count($segments) === 2 && $segments[0] === 'account' && in_array($segments[1], ['address', 'password', 'tfa', 'phishing'], true)) {
+    $answer(200, []);
+} elseif ($method === 'PATCH' && count($segments) === 3 && $segments[0] === 'account' && in_array($segments[1], ['freeze', 'unfreeze'], true)) {
+    $answer(200, []);
+} elseif ($method === 'PUT' && count($segments) === 3 && $segments[0] === 'account' && $segments[1] === 'address') {
+    $answer(200, []);
+} elseif ($method === 'GET' && count($segments) === 3 && $segments[0] === 'account' && $segments[2] === 'collaborations') {
+    $answer(200, ['count' => 1, 'items' => [$collaborationFull]]);
+} elseif (count($segments) === 2 && $segments[0] === 'config' && in_array($method, ['GET', 'PATCH'], true)) {
+    $method === 'GET' ? $answer(200, $configuration) : $answer(200, []);
+} elseif ($method === 'GET' && $segments === ['user']) {
+    $answer(200, ['count' => 1, 'items' => [$collaboratorDoc]]);
+} elseif ($method === 'GET' && $segments === ['accounts']) {
+    $answer(200, ['count' => 1, 'items' => [$personDoc]]);
+} elseif ($method === 'GET' && count($segments) === 3 && $segments[0] === 'bff' && $segments[1] === 'search') {
+    // the suggestions of `$client->search`: a uuid and the text that names it
+    $labels = [
+        'customer' => ['CUSTOMER_UUID', 'jane.doe@example.com'], 'collaborator' => ['COLLABORATOR_UUID', 'john.smith@acme.com'],
+        'accounts' => ['CUSTOMER_UUID', 'jane.doe@example.com'], 'hub' => ['HUB_UUID', 'ACME Group'], 'organization' => ['ORGANIZATION_UUID', 'ACME'],
+    ];
+    [$id, $label] = $labels[$segments[2]] ?? ['UUID', 'label'];
+    $answer(200, [['id' => $id, 'label' => $label]]);
+} elseif ($method === 'GET' && count($segments) === 4 && $segments[0] === 'bff' && $segments[1] === 'search' && $segments[3] === 'grid') {
+    // the same searches in detail: each match read in full
+    $customerMatch = $customer;
+    unset($customerMatch['alert']);
+    $matchedPerson = $personDoc;
+    unset($matchedPerson['collaborations']);
+    $collaborationMatch = array_merge($collaborationFull, ['isAvailable' => true, 'collaborator' => $matchedPerson, 'manager' => null, 'organization' => $organizationFull]);
+    $grids = [
+        'customer' => [$customerMatch], 'collaborator' => [$collaborationMatch], 'accounts' => [$personDoc],
+        'hub' => [['uuid' => 'HUB_UUID', 'state' => 'ENABLED', 'name' => 'ACME Group', 'options' => []]], 'organization' => [$organizationFull],
+    ];
+    $answer(200, $grids[$segments[2]] ?? []);
+} elseif ($method === 'GET' && count($segments) === 5 && $segments[0] === 'bff' && $segments[1] === 'loadby') {
+    // a lookup by exact value: an object, or an empty list when nothing is found
+    $value = rawurldecode($segments[3]);
+    $labels = ['customer' => 'jane.doe@example.com', 'collaborator' => 'john.smith@acme.com', 'hub' => 'ACME Group', 'organization' => 'ACME'];
+    $answer(200, str_starts_with($value, 'unknown') ? [] : ['id' => strtoupper($segments[2]) . '_UUID', 'label' => $labels[$segments[2]] ?? $value]);
+} elseif ($method === 'POST' && $segments === ['organization']) {
+    $answer(201, ['uuid' => 'ORGANIZATION_UUID']);
+} elseif ($method === 'GET' && $segments === ['organization']) {
+    $answer(200, ['count' => 1, 'items' => [$organizationListed]]);
+} elseif ($segments[0] === 'organization' && ($segments[1] ?? '') === 'unknown-organization') {
+    // an organization the scope does not reach: what the API answers, so the examples and the package journey see a refusal
+    $error(404, 'unknown_organization');
+} elseif ($method === 'GET' && count($segments) === 2 && $segments[0] === 'organization') {
+    $answer(200, array_merge($organizationFull, ['uuid' => rawurldecode($segments[1])]));
+} elseif (in_array($method, ['PUT', 'DELETE'], true) && count($segments) === 2 && $segments[0] === 'organization') {
+    $answer(200, []);
+} elseif ($method === 'POST' && count($segments) === 4 && $segments[0] === 'organization' && $segments[2] === 'collaborations' && $segments[3] === 'assign') {
+    $answer(201, ['uuid' => 'COLLABORATION_UUID']);
+} elseif ($method === 'POST' && count($segments) === 3 && $segments[0] === 'organization' && $segments[2] === 'collaborations') {
+    $answer(201, ['uuid' => 'COLLABORATION_UUID']);
+} elseif ($method === 'GET' && count($segments) === 3 && $segments[0] === 'organization' && $segments[2] === 'collaborations') {
+    $answer(200, ['count' => 1, 'items' => [$collaborationFull]]);
+} elseif ($method === 'GET' && count($segments) === 4 && $segments[0] === 'organization' && $segments[2] === 'collaborations') {
+    $answer(200, $collaborationFull);
+} elseif (in_array($method, ['PUT', 'DELETE'], true) && $segments[0] === 'organization' && ($segments[2] ?? '') === 'collaborations') {
+    $answer(200, []);
+} elseif ($method === 'PATCH' && count($segments) === 2 && $segments[0] === 'invitation') {
+    $answer(202, []);
+} elseif ($method === 'POST' && count($segments) === 3 && $segments[0] === 'invitation' && $segments[2] === 'resend') {
+    $answer(201, []);
+} elseif ($method === 'PATCH' && count($segments) === 3 && $segments[0] === 'customer' && $segments[2] === 'resend-activation') {
+    $answer(200, ['uuid' => 'CUSTOMER_UUID']);
 } elseif (count($segments) === 2 && $segments[0] === 'account') {
     $method === 'PUT' ? $answer(200, []) : $answer(200, $account);
 } elseif ($method === 'POST' && $segments === ['bank']) {
@@ -316,6 +484,9 @@ if ($method === 'POST' && $segments === ['customer']) {
     $answer(200, ['transaction' => 'transaction-2']);
 } elseif ($method === 'GET' && count($segments) === 3 && $segments[0] === 'custody' && $segments[2] === 'portfolio') {
     $answer(200, $portfolio);
+} elseif ($method === 'PATCH' && ((count($segments) === 3 && $segments[0] === 'custody') || (count($segments) === 2 && $segments[0] === 'transaction'))) {
+    // the compliance acts on a wallet, or decides on a transaction
+    $answer(200, []);
 } elseif ($method === 'GET' && count($segments) === 3 && $segments[0] === 'custody') {
     $asset = $lookup(rawurldecode($segments[2]));
     if ($asset === null) {
@@ -346,6 +517,108 @@ if ($method === 'POST' && $segments === ['customer']) {
         }
     }
     $found === null ? $error(404, 'unknown_transaction') : $answer(200, $found);
+} elseif ($method === 'GET' && $segments === ['alert']) {
+    // the compliance alerts of the organization
+    $answer(200, ['count' => 1, 'items' => [['uuid' => 'ALERT_UUID', 'updatedAt' => 1701010800, 'createdAt' => 1701007200, 'state' => 'OPEN', 'organization' => ['uuid' => 'YOUR_ORGANIZATION_SCOPE', 'state' => 'ENABLED', 'hub' => null, 'name' => 'ACME'], 'user' => ['uuid' => 'CUSTOMER_UUID', 'account' => ['email' => 'jean@valjean.fr', 'firstname' => 'Jean', 'lastname' => 'Valjean', 'fin' => null], 'bot' => false], 'assignee' => null, 'severity' => 'WARNING', 'type' => 'SUSPICIOUS_ACTIVITY', 'description' => 'Two on-chain withdrawals to a new address within a minute', 'confidence' => 72, 'recommendation' => 'Ask the customer about the destination of the funds', 'factors' => ['velocity', 'new counterparty'], 'sources' => ['observation' => ['source' => 'custody', 'transaction' => 'WITHDRAWAL_TRANSACTION_UUID']], 'history' => [], 'incidentKey' => 'INCIDENT_KEY', 'risk_profile' => null]]]);
+} elseif ($method === 'GET' && count($segments) === 3 && $segments[0] === 'alert' && $segments[2] === 'inspect') {
+    $answer(200, ['alert' => ['uuid' => 'ALERT_UUID', 'updatedAt' => 1701010800, 'createdAt' => 1701007200, 'state' => 'OPEN', 'organization' => ['uuid' => 'YOUR_ORGANIZATION_SCOPE', 'state' => 'ENABLED', 'hub' => null, 'name' => 'ACME'], 'user' => ['uuid' => 'CUSTOMER_UUID', 'account' => ['email' => 'jean@valjean.fr', 'firstname' => 'Jean', 'lastname' => 'Valjean', 'fin' => null], 'bot' => false], 'assignee' => null, 'severity' => 'WARNING', 'type' => 'SUSPICIOUS_ACTIVITY', 'description' => 'Two on-chain withdrawals to a new address within a minute', 'confidence' => 72, 'recommendation' => 'Ask the customer about the destination of the funds', 'factors' => ['velocity', 'new counterparty'], 'sources' => ['observation' => ['source' => 'custody', 'transaction' => 'WITHDRAWAL_TRANSACTION_UUID']], 'history' => [], 'incidentKey' => 'INCIDENT_KEY'], 'user' => ['uuid' => 'CUSTOMER_UUID', 'bot' => false, 'identity_state' => 'VALIDATED', 'age' => 32, 'risk_profile' => null], 'context' => ['events_count' => 67, 'related_alerts_count' => 2, 'last_event_at' => '2023-11-26T13:00:00+00:00']]);
+} elseif ($method === 'PATCH' && $segments[0] === 'alert' && in_array(count($segments), [2, 3], true)) {
+    // an action of the compliance, or the reference of a declaration
+    $answer(200, []);
+} elseif ($segments[0] === 'hub' || array_slice($segments, 0, 2) === ['subscription', 'hub']) {
+    // the hubs of the person: a hub, its members, its organizations, its subscription — the canonical ACME Group
+    $hubDoc = ['uuid' => 'HUB_UUID', 'state' => 'ENABLED', 'name' => 'ACME Group', 'options' => []];
+    $memberDoc = [
+        'uuid' => 'MEMBERSHIP_UUID', 'createdAt' => 1_698_796_800, 'state' => 'ENABLED',
+        'member' => ['uuid' => 'MANAGER_UUID', 'state' => 'ENABLED', 'login' => 'marie@acme.fr', 'account' => ['email' => 'marie@acme.fr', 'firstname' => 'Marie', 'lastname' => 'Dupont', 'fin' => null, 'phoneNumber' => 612345678, 'phoneZone' => '+33', 'address' => ['uuid' => 'ADDRESS_UUID', 'state' => 'CREATED', 'address' => '8 rue de la Paix, 75002 Paris']], 'bot' => false],
+        'hub' => $hubDoc, 'roles' => ['ROLE_HUB_OWNER'],
+    ];
+    $text = static fn (string $fr, string $en): string => json_encode(['fr' => $fr, 'en' => $en], JSON_THROW_ON_ERROR);
+    match (true) {
+        $segments[0] === 'subscription' => $answer(200, [
+            'label' => $text('Offre Growth', 'Growth offer'), 'description' => $text('Pour une organisation en croissance', 'For a growing organization'),
+            'price' => 350, 'setupFee' => 0, 'cycle' => 'monthly',
+            'features' => [['label' => $text('Utilisateurs CRM', 'CRM users'), 'description' => $text("Nombre d'utilisateurs du CRM", 'Number of CRM users'), 'data' => 20, 'isHidden' => false]],
+            'enrollment' => ['state' => 'ENABLED', 'startedAt' => 1_698_796_800, 'nextAt' => 1_701_388_800],
+        ]),
+        $method === 'GET' && count($segments) === 1 => $answer(200, ['count' => 1, 'items' => [$hubDoc]]),
+        $method === 'GET' && count($segments) === 2 => $answer(200, $hubDoc),
+        $method === 'GET' && ($segments[2] ?? '') === 'memberships' && count($segments) === 3 => $answer(200, ['count' => 1, 'items' => [$memberDoc]]),
+        $method === 'GET' && ($segments[2] ?? '') === 'memberships' => $answer(200, $memberDoc),
+        $method === 'POST' && ($segments[2] ?? '') === 'memberships' => $answer(201, ['uuid' => 'MEMBERSHIP_UUID']),
+        $method === 'GET' && ($segments[2] ?? '') === 'organizations' => $answer(200, ['count' => 1, 'items' => [['uuid' => 'YOUR_ORGANIZATION_SCOPE', 'createdAt' => 1_698_796_800, 'state' => 'ENABLED', 'name' => 'ACME', 'owner' => ['uuid' => 'MANAGER_UUID', 'login' => 'marie@acme.fr', 'firstname' => 'Marie', 'lastname' => 'Dupont']]]]),
+        default => $answer(200, []),
+    };
+} elseif ($method === 'GET' && $segments === ['invoice']) {
+    // the invoices of the organization
+    $answer(200, ['count' => 1, 'items' => [['uuid' => 'INVOICE_UUID', 'updatedAt' => 1698800000, 'createdAt' => 1698796800, 'state' => 'PENDING', 'data' => ['title' => 'Customer invoice', 'emailTemplate' => 'Billing/Invoice/Business/Renewal', 'locale' => 'EN', 'address' => '12 rue de Rivoli, 75004 Paris, France', 'items' => [['label' => 'Subscription: Growth', 'amount' => 420, 'quantity' => 1, 'amountWithoutVat' => 350, 'serviceCost' => 0, 'vat' => 70]], 'invoice' => ['date' => '01/11/2023', 'number' => 'BTGN-4F7K2M9QX1ZD', 'payment' => [['mode' => 'sepa']]], 'customer' => ['firstname' => 'Marie', 'lastname' => 'Dupont', 'email' => 'marie@acme.fr'], 'organization' => ['name' => 'ACME', 'number' => '123456789', 'vat' => 'FR00123456789']], 'amount' => 420]]]);
+} elseif ($method === 'GET' && count($segments) === 3 && $segments[0] === 'invoice' && $segments[2] === 'download') {
+    // the link to the PDF of an invoice, valid 150 seconds
+    rawurldecode($segments[1]) === 'INVOICE_UUID' ? $answer(200, ['url' => 'https://example.com/invoices/INVOICE_UUID.pdf?signature=SIGNATURE']) : $error(404, 'unknown_invoice');
+} elseif ($method === 'GET' && $segments === ['crypto', 'overview']) {
+    // the dashboard of the organization of the scope
+    $answer(200, ['at' => 1701003600, 'aum' => ['total' => 48210.37, 'month' => 4.12], 'clients' => ['active' => 12, 'new' => 2], 'performance' => ['value' => 3.42, 'market' => 5.1], 'staking' => ['revenues' => 1.63, 'apy' => 3.1], 'capital' => ['d' => [[1700996400, 48102.4], [1701000000, 48190.05], [1701003600, 48210.37]], 'w' => [[1700996400, 48102.4], [1701000000, 48190.05], [1701003600, 48210.37]], 'm' => [[1700996400, 48102.4], [1701000000, 48190.05], [1701003600, 48210.37]], 'y' => [[1700996400, 48102.4], [1701000000, 48190.05], [1701003600, 48210.37]], 'all' => [[1700996400, 48102.4], [1701000000, 48190.05], [1701003600, 48210.37]]], 'assets' => [['label' => 'Ethereum', 'value' => 61.42], ['label' => 'Bitcoin', 'value' => 30.15], ['label' => 'Euro', 'value' => 8.43]], 'alerts' => ['count' => 0, 'items' => []], 'transactions' => [['name' => 'Jean Valjean', 'action' => 'buy', 'asset' => 'ETH', 'amount' => 0.02437, 'value' => 50.0, 'date' => 1701003600], ['name' => 'Jean Valjean', 'action' => 'stake', 'asset' => 'ETH', 'amount' => 0.5, 'value' => null, 'date' => 1699318800]]]);
+} elseif ($method === 'GET' && count($segments) === 3 && $segments[0] === 'crypto' && $segments[1] === 'overview') {
+    // the dashboard of a customer
+    $answer(200, ['accounts' => ['euro' => 126.15, 'crypto' => 1120.18, 'staking' => 1017.38], 'capital' => ['d' => [[1700996400, 2240.12], [1701000000, 2262.89], [1701003600, 2263.71]], 'w' => [[1700996400, 2240.12], [1701000000, 2262.89], [1701003600, 2263.71]], 'm' => [[1700996400, 2240.12], [1701000000, 2262.89], [1701003600, 2263.71]], 'y' => [[1700996400, 2240.12], [1701000000, 2262.89], [1701003600, 2263.71]], 'all' => [[1700996400, 2240.12], [1701000000, 2262.89], [1701003600, 2263.71]]], 'assets' => [['label' => 'Ethereum', 'value' => 67.38], ['label' => 'Bitcoin', 'value' => 27.05], ['label' => 'Euro', 'value' => 5.57]]]);
+} elseif ($segments[0] === 'identity' && in_array($segments[1] ?? '', ['survey', 'documents', 'renew'], true)) {
+    // the verification of a person or a business: questionnaire, documents, review, renewal
+    match (true) {
+        $method === 'POST' && $segments[1] === 'survey' && count($segments) === 3 => $answer(201, ['url' => 'https://example.com/verification/SESSION_ID']),
+        $method === 'POST' && $segments[1] === 'documents' && count($segments) === 3 => $answer(201, []),
+        $method === 'GET' && $segments[1] === 'documents' && count($segments) === 4 => $answer(200, ['data' => ['JVBERi0xLjQK']]),
+        $method === 'PATCH' && $segments[1] === 'documents' && count($segments) === 4 => $answer(200, []),
+        $method === 'PATCH' && $segments[1] === 'renew' && count($segments) === 4 => $answer(200, ['status' => 'reset']),
+        default => $error(404, 'not_found'),
+    };
+} elseif ($segments[0] === 'applications' && ($segments[1] ?? '') === 'extensions') {
+    // the store of extensions, and the course of an installed one
+    $extension = [
+        'uuid' => 'EXTENSION_UUID', 'state' => 'ENABLED', 'name' => 'auto-trading', 'category' => 'AI',
+        'label' => ['fr' => 'Trading automatique', 'en' => 'Automated trading'], 'description' => ['fr' => 'Un robot qui investit', 'en' => 'A bot that invests'],
+        'config' => ['version' => '1.0.0', 'url' => 'www.bitgen.com', 'access' => '/autotrading', 'logo' => 'data:image/svg+xml;base64,PHN2Zy8+', 'banner' => 'data:image/png;base64,iVBORw0='],
+        'price' => ['setup' => 0, 'amount' => 350, 'cycle' => 'monthly', 'by' => 'organization'],
+    ];
+    $action = $segments[3] ?? null;
+    if ($method === 'GET' && count($segments) === 2) {
+        $answer(200, ['count' => 1, 'items' => [$extension]]);
+    } elseif ($method === 'GET' && count($segments) === 3) {
+        $answer(200, array_merge($extension, ['uuid' => rawurldecode($segments[2])]));
+    } elseif ($method === 'PATCH' && $action === 'activate') {
+        $answer(200, ['state' => 'ENABLED']);
+    } elseif ($method === 'PATCH' && $action === 'suspend') {
+        $answer(200, ['ending' => 'SUSPEND', 'endingAt' => 1_702_000_000]);
+    } elseif ($method === 'PATCH' && $action === 'cancel') {
+        $answer(200, []);
+    } else {
+        $error(404, 'not_found');
+    }
+} elseif (count($segments) === 3 && $segments[0] === 'applications' && $segments[1] !== 'core' && in_array($segments[2], ['core', 'apps', 'extension'], true)) {
+    // what an organization installed: its connectors, and its extensions
+    $settings = [
+        'CUSTODY' => ['enabled' => true, 'provider' => 'fireblocks', 'config' => [
+            ['name' => 'apiKey', 'data' => ['type' => 'password', 'value' => '***']],
+            ['name' => 'webhook_receiver', 'data' => ['type' => 'webhook', 'value' => 'https://api.bitgen.com/custody/webhooks/TOKEN']],
+        ]],
+        'AML' => ['enabled' => true, 'provider' => 'scorechain', 'config' => [
+            ['name' => 'api_key', 'data' => ['type' => 'password', 'value' => '***']],
+            ['name' => 'threshold', 'data' => ['type' => 'int', 'value' => 50]],
+        ]],
+        'STAKING' => ['enabled' => true, 'provider' => null, 'config' => []],
+    ];
+    $application = [
+        'uuid' => 'APPLICATION_UUID', 'createdAt' => 1_700_000_000, 'state' => 'ENABLED', 'mode' => 'APP',
+        'extension' => ['uuid' => 'EXTENSION_UUID', 'state' => 'ENABLED'],
+        'bot' => ['uuid' => 'BOT_UUID', 'state' => 'ENABLED', 'login' => 'bot_xTsIUym8872s@YOUR_ORGANIZATION_SCOPE', 'bot' => true],
+        'nextPaymentAt' => 1_702_592_000, 'ending' => null, 'endingAt' => null, 'config' => '{}', 'token' => null,
+    ];
+    match (true) {
+        $method === 'GET' && $segments[2] === 'core' => $answer(200, $settings),
+        $method === 'PUT' && $segments[2] === 'core' => $answer(200, []),
+        $method === 'GET' && $segments[2] === 'apps' => $answer(200, ['count' => 1, 'items' => [$application]]),
+        $method === 'POST' && $segments[2] === 'extension' => $answer(201, ['uuid' => 'APPLICATION_UUID']),
+        default => $error(404, 'not_found'),
+    };
 } elseif ($method === 'GET' && $segments === ['applications', 'core']) {
     $query = [];
     parse_str((string) parse_url(is_string($uri) ? $uri : '/', PHP_URL_QUERY), $query);
@@ -398,6 +671,10 @@ if ($method === 'POST' && $segments === ['customer']) {
     $answer(200, ['count' => count($deliveries), 'items' => $deliveries]);
 } elseif ($method === 'GET' && count($segments) === 3 && $segments[0] === 'organization' && $segments[2] === 'apikeys') {
     $answer(200, ['count' => count($apikeys), 'items' => array_values($apikeys)]);
+} elseif ($method === 'POST' && count($segments) === 3 && $segments[0] === 'organization' && $segments[2] === 'apikeys') {
+    $answer(201, ['apiKey' => 'NEW_API_KEY_SECRET', 'name' => 'backend']);
+} elseif ($method === 'DELETE' && count($segments) === 4 && $segments[0] === 'organization' && $segments[2] === 'apikeys') {
+    isset($apikeys[rawurldecode($segments[3])]) ? $answer(200, []) : $error(404, 'unknown_apikey');
 } elseif ($method === 'GET' && count($segments) === 4 && $segments[0] === 'organization' && $segments[2] === 'apikeys') {
     $key = $apikeys[rawurldecode($segments[3])] ?? null;
     $key === null ? $error(404, 'unknown_apikey') : $answer(200, $key);

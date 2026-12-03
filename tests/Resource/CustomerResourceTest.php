@@ -6,6 +6,7 @@ namespace Bitgen\Sdk\Tests\Resource;
 
 use Bitgen\Sdk\Exception\BitgenException;
 use Bitgen\Sdk\Http\HttpClient;
+use Bitgen\Sdk\Http\SessionCredentials;
 use Bitgen\Sdk\Model\Account;
 use Bitgen\Sdk\Model\Created;
 use Bitgen\Sdk\Model\Customer;
@@ -58,11 +59,13 @@ final class CustomerResourceTest extends TestCase
 
     private FakeTransport $transport;
     private CustomerResource $customer;
+    private CustomerResource $session;
 
     protected function setUp(): void
     {
         $this->transport = new FakeTransport();
         $this->customer = new CustomerResource(new HttpClient($this->transport, 'org-uuid', 'k', 'https://api.test', 1000, 'ua'));
+        $this->session = new CustomerResource(new HttpClient($this->transport, 'org-uuid', new SessionCredentials(null, null, false, 'session-access-token'), 'https://api.test', 1000, 'ua'));
     }
 
     private static function json(mixed $value): string
@@ -295,5 +298,100 @@ final class CustomerResourceTest extends TestCase
         $sent = count($this->transport->requests);
         self::assertTypeError(fn () => $this->customer->get(new \stdClass())); // @phpstan-ignore argument.type
         self::assertCount($sent, $this->transport->requests);
+    }
+
+    public function testFreezeAndUnfreezePatchTheAccountWithoutABody(): void
+    {
+        foreach (['freeze', 'unfreeze'] as $action) {
+            $this->transport->willAnswer(200, '[]');
+            $this->session->{$action}('c-1');
+            self::assertSame('PATCH', $this->transport->last()['method']);
+            self::assertSame('https://api.test/account/' . $action . '/c-1', $this->transport->last()['url']);
+            self::assertNull($this->transport->last()['body']);
+            self::assertSame('Bearer session-access-token', $this->transport->last()['headers']['Authorization']);
+            $this->transport->willAnswer(200, '[]');
+            $this->session->{$action}(Customer::fromArray(self::CUSTOMER));
+            self::assertSame('https://api.test/account/' . $action . '/c-1', $this->transport->last()['url']);
+        }
+    }
+
+    public function testAddressPutsTheFieldsGiven(): void
+    {
+        $this->transport->willAnswer(200, '[]');
+        $this->session->address('c-1', address: '35 rue du Bac, 75007 Paris');
+        self::assertSame('PUT', $this->transport->last()['method']);
+        self::assertSame('https://api.test/account/address/c-1', $this->transport->last()['url']);
+        self::assertSame(['address' => '35 rue du Bac, 75007 Paris'], $this->lastBody());
+        $this->transport->willAnswer(200, '[]');
+        $this->session->address('c-1', address: '1 rue de Paris', uuid: 'ad-1', asDefault: false);
+        self::assertSame(['address' => '1 rue de Paris', 'uuid' => 'ad-1', 'asDefault' => false], $this->lastBody());
+        $this->transport->willAnswer(200, '[]');
+        $this->session->address('c-1', main: 'ad-1');
+        self::assertSame(['main' => 'ad-1'], $this->lastBody());
+    }
+
+    public function testCollaborationsReadTheLinksOfAnAccountWithAKeyOrASession(): void
+    {
+        $this->transport->willAnswer(200, self::json(['count' => 1, 'items' => [AccountResourceTest::COLLABORATION]]));
+        $page = $this->customer->collaborations('c-1');
+        self::assertSame('GET', $this->transport->last()['method']);
+        self::assertSame('https://api.test/account/c-1/collaborations', $this->transport->last()['url']);
+        self::assertSame(1, $page->count);
+        self::assertSame('collab-uuid', $page->items[0]->uuid);
+        self::assertSame(['ROLE_OWNER'], $page->items[0]->roles);
+        self::assertSame('ACME', $page->items[0]->organization->name);
+
+        $this->transport->willAnswer(200, self::json(['count' => 0, 'items' => []]));
+        $this->session->collaborations('john+test@doe.com', includeRevoked: true);
+        self::assertSame('https://api.test/account/john%2Btest%40doe.com/collaborations?includeRevoked=true', $this->transport->last()['url']);
+    }
+
+    public function testTheComplianceCallsNeedASessionAndAUser(): void
+    {
+        $calls = [
+            'freeze' => fn () => $this->customer->freeze('c-1'),
+            'unfreeze' => fn () => $this->customer->unfreeze('c-1'),
+            'address' => fn () => $this->customer->address('c-1', address: 'x'),
+        ];
+        foreach ($calls as $name => $call) {
+            try {
+                $call();
+                self::fail('expected an InvalidArgumentException');
+            } catch (InvalidArgumentException $e) {
+                self::assertSame('$client->customer->' . $name . '() needs a session: give a login and a password, or a token, in the configuration', $e->getMessage());
+            }
+        }
+        foreach (['', '..', new Created('')] as $bad) {
+            foreach ([fn () => $this->session->freeze($bad), fn () => $this->session->address($bad, main: 'a'), fn () => $this->customer->collaborations($bad)] as $call) {
+                try {
+                    $call();
+                    self::fail('expected an InvalidArgumentException');
+                } catch (InvalidArgumentException) {
+                }
+            }
+        }
+        self::assertSame([], $this->transport->requests);
+    }
+
+    public function testTheComplianceErrorsBecomeBitgenExceptions(): void
+    {
+        $cases = [
+            [403, 'forbidden_account_freeze', fn () => $this->session->freeze('c-1')],
+            [403, 'cannot_target_self', fn () => $this->session->unfreeze('c-1')],
+            [403, 'not_compliance', fn () => $this->session->address('c-1', address: 'x')],
+            [417, 'missing_address_identifier', fn () => $this->session->address('c-1')],
+            [404, 'unknown_address', fn () => $this->session->address('c-1', main: 'ad-9')],
+            [422, 'invalid_include_revoked', fn () => $this->customer->collaborations('c-1', includeRevoked: true)],
+        ];
+        foreach ($cases as [$status, $code, $call]) {
+            $this->transport->willAnswer($status, self::json(['error' => true, 'message' => $code, 'code' => $status]));
+            try {
+                $call();
+                self::fail('expected a BitgenException');
+            } catch (BitgenException $e) {
+                self::assertSame($status, $e->status);
+                self::assertSame($code, $e->errorCode);
+            }
+        }
     }
 }

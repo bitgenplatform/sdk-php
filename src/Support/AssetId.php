@@ -24,7 +24,7 @@ final class AssetId
         if (is_string($asset)) {
             return $asset;
         }
-        if (trim($asset->uuid) === '') {
+        if (Text::isBlank($asset->uuid)) {
             throw new InvalidArgumentException('asset must be a uuid or an ISO code, or a model with a non-empty uuid');
         }
 

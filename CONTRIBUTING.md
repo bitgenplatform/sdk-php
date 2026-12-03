@@ -19,11 +19,14 @@ No network access is needed once `composer install` has run: the tests work offl
 
 ```bash
 composer validate --strict
-composer analyse    # PHPStan, level max, src/ and tests/
-composer test       # PHPUnit
+composer analyse        # PHPStan, level max, src/ and tests/
+composer test           # PHPUnit
+sh tests/package/run.sh # the package an integrator installs (needs composer on the PATH)
 ```
 
-`composer test` runs the HTTP layer against a fake transport, the curl transport against a throwaway `php -S` server (`tests/server/router.php`: timeout, closed port, redirect, JSON and non-JSON answers), the resources against the fake transport, the argument validation, and the documentation (`tests/DocsTest.php`: every ```` ```php ```` block of `README.md` and `readme/**/*.md` is executed against the package with `$client` pointed at `tests/server/docs.php`, every relative link and anchor must resolve, the `README.md` title must carry `Version::VERSION`, and no API route or path may appear in the published documentation — `testNoApiRouteInThePublishedDocumentation`, with an explicit allow-list for data values that look like one). When the output of `phpunit` is piped, put `timeout` in front of it: a test server left behind would keep the pipe open.
+`composer test` runs the HTTP layer against a fake transport, the curl transport against a throwaway `php -S` server (`tests/server/router.php`: timeout, closed port, redirect, JSON and non-JSON answers), the resources against the fake transport, the argument validation, and the documentation (`tests/DocsTest.php`: every ```` ```php ```` block of `README.md` and `readme/**/*.md` is executed against the package with `$client` pointed at `tests/server/docs.php` — built on an API key, or on a login and a password for `readme/resource/auth.md`, whose examples need a session, every relative link and anchor must resolve, the `README.md` title must carry `Version::VERSION`, and no API route or path may appear in the published documentation — `testNoApiRouteInThePublishedDocumentation`, with an explicit allow-list for data values that look like one). When the output of `phpunit` is piped, put `timeout` in front of it: a test server left behind would keep the pipe open.
+
+`sh tests/package/run.sh` is the other half: PHPUnit works on the repository, this works on **the archive an integrator receives**. `tests/package/stage.php` copies the repository without what `.gitattributes` marks `export-ignore` and what `.gitignore` leaves untracked — the 282 files Packagist serves — the script installs that copy in a blank project through a `path` repository, analyses `tests/package/consumer.php` against it with PHPStan at level max (what an integrator writes; the package installed, never `src/`), then runs `tests/package/smoke.php` through the four resources of an interface, the search, the applications, the identity, the dashboard, the keys, the invoices and the alerts against `tests/server/docs.php`, checking that `Bitgen\Sdk` is loaded from `vendor/`. A file left out of the archive, a renamed method or a missing dependency fails here and nowhere else: PHPUnit would stay green. The `package` job of the CI runs it on every push.
 
 ## Repository layout
 

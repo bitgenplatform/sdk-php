@@ -37,8 +37,14 @@ final class HttpClient implements AuthTransport
     /** The deepest JSON encoding read: a request echoed inside a JSON text echoed in turn… */
     private const MAX_ESCAPE_LEVELS = 8;
 
+    /** A call of a session client made before an organization was chosen */
+    private const NO_SCOPE = 'This call needs a scope: call $client->useScope() with one of the organizations of the session, or give scope in the configuration';
+
     /** @var array<string, string> */
     private array $headers;
+
+    /** Organization uuid the requests carry — null until a session client is given one */
+    private ?string $chosenScope;
 
     private readonly Credentials $credentials;
 
@@ -49,7 +55,7 @@ final class HttpClient implements AuthTransport
      */
     public function __construct(
         private readonly Transport $transport,
-        public string $scope,
+        ?string $scope,
         string|Credentials $credentials,
         private readonly string $baseUrl,
         private readonly int $timeoutMs,
@@ -57,18 +63,36 @@ final class HttpClient implements AuthTransport
     ) {
         $this->credentials = is_string($credentials) ? new ApiKeyCredentials($credentials) : $credentials;
         $this->credentials->attach($this);
+        $this->chosenScope = $scope;
         $this->headers = [
             'Content-Type' => 'application/json',
             'Accept' => 'application/json',
             'User-Agent' => $userAgent,
-            'BITGEN-Scope' => $scope,
         ];
+        if ($scope !== null) {
+            $this->headers['BITGEN-Scope'] = $scope;
+        }
+    }
+
+    /**
+     * Organization uuid the requests carry — resources use it where the API expects the organization. Read without
+     * one, it refuses the call before any request.
+     *
+     * @throws InvalidArgumentException
+     */
+    public function scope(): string
+    {
+        if ($this->chosenScope === null) {
+            throw new InvalidArgumentException(self::NO_SCOPE);
+        }
+
+        return $this->chosenScope;
     }
 
     /** Work in another organization from now on, the credentials staying as they are */
     public function useScope(string $scope): void
     {
-        $this->scope = $scope;
+        $this->chosenScope = $scope;
         $this->headers['BITGEN-Scope'] = $scope;
     }
 
@@ -139,11 +163,17 @@ final class HttpClient implements AuthTransport
      * @param array<string, scalar|null> $query null entries are skipped, booleans travel as `true` / `false`
      * @param mixed                      $body    JSON-encoded when not null; an empty array is sent as `{}`
      * @param list<string>               $secrets values this call carries that must never appear in an error
+     * @param bool                       $unscoped the call goes without a scope too — the API reads none for it
      *
      * @throws BitgenException
+     * @throws InvalidArgumentException a session client that has no scope yet, on a call that needs one — nothing was sent
      */
-    public function request(string $method, string $path, array $query = [], mixed $body = null, array $secrets = []): mixed
+    public function request(string $method, string $path, array $query = [], mixed $body = null, array $secrets = [], bool $unscoped = false): mixed
     {
+        // Refused before the session is opened: no request at all leaves without the organization the call needs
+        if (!$unscoped && $this->chosenScope === null) {
+            throw new InvalidArgumentException(self::NO_SCOPE);
+        }
         $auth = $this->credentials->headers();
 
         try {

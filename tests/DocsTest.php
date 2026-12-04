@@ -58,7 +58,8 @@ final class DocsTest extends TestCase
     /**
      * What every example can take for granted: the autoloader, `$client` pointed at the documentation server
      * (an example that builds its own client simply reassigns it) and `$customer`, the `Created` of a customer.
-     * `$page` is the documentation page the example comes from: the one on signing in gets a client with a session.
+     * `$page` is the documentation page the example comes from: the one on signing in gets a client with a session
+     * and no scope — its examples sign in and choose the organization.
      */
     private static function prelude(string $page): string
     {
@@ -83,10 +84,11 @@ final class DocsTest extends TestCase
         $credentials = in_array($page, $session, true)
             ? "login: 'user@example.com', password: 'THEIR_PASSWORD'"
             : "apiKey: 'YOUR_API_KEY'";
+        $scope = $page === 'readme/resource/auth.md' ? '' : "scope: 'YOUR_ORGANIZATION_SCOPE', ";
 
         return "<?php\n"
             . 'require ' . var_export(realpath(self::ROOT . '/vendor/autoload.php'), true) . ";\n"
-            . sprintf("\$client = new \\Bitgen\\Sdk\\BitgenClient(scope: 'YOUR_ORGANIZATION_SCOPE', %s, host: '127.0.0.1', port: %d, isSsl: false);\n", $credentials, self::$port)
+            . sprintf("\$client = new \\Bitgen\\Sdk\\BitgenClient(%s%s, host: '127.0.0.1', port: %d, isSsl: false);\n", $scope, $credentials, self::$port)
             . "\$customer = new \\Bitgen\\Sdk\\Model\\Created('CUSTOMER_UUID');\n";
     }
 

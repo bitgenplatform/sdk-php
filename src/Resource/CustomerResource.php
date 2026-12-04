@@ -73,7 +73,7 @@ class CustomerResource
                 'canLogin' => $canLogin,
             ]),
             // Only the manager comes from the caller: the organization is always the scope, and no role is ever sent (the API takes ROLE_USER)
-            'group' => ['manager' => $manager, 'organization' => $this->http->scope],
+            'group' => ['manager' => $manager, 'organization' => $this->http->scope()],
             'locale' => self::locale($locale),
             // `BUSINESS` is reserved to platform administrators: refused here, like any string outside the list
             'organization' => $organization === null ? null : Enum::ensure($organization, OrganizationCategory::VALUES, 'organization'),

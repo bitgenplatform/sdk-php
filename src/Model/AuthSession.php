@@ -7,6 +7,13 @@ namespace Bitgen\Sdk\Model;
 /** The session the SDK holds, as `$client->auth` answers it */
 final readonly class AuthSession
 {
+    /**
+     * @param list<UserOrganization>|null $organizations the organizations of the user, as the sign-in answered them — an
+     *                                                   invitation awaiting an answer included (`collaboration->state`
+     *                                                   `WAIT`); empty when they work in none. Null when the SDK holds no
+     *                                                   sign-in answer: a token given in the configuration or to `use()`,
+     *                                                   or a second factor still awaited — `$client->account->get()` reads them
+     */
     public function __construct(
         /** uuid of the user the session belongs to — null while the second factor is awaited */
         public ?string $user,
@@ -20,6 +27,7 @@ final readonly class AuthSession
         public bool $rememberMe,
         /** True when the account carries a second factor and `tfa()` has not been called yet: no call is authenticated until then */
         public bool $isTfaRequired,
+        public ?array $organizations = null,
     ) {
     }
 }

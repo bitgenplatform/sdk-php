@@ -377,7 +377,13 @@ if ($method === 'POST' && $segments === ['customer']) {
         $answer(202, ['token' => 'A_TFA_TOKEN', 'checker' => 'tfa', 'isAuth' => false]);
     } else {
         $remember = is_array($body) && ($body['remember'] ?? false) === true;
+        // the organizations of the user: the one the examples work in, and an invitation awaiting an answer
+        $organizations = [
+            array_merge($me['organizations'][0], ['collaboration' => array_merge($collaborationLink, ['state' => 'ENABLED', 'invitation' => null])]),
+            array_merge($me['organizations'][0], ['uuid' => 'ANOTHER_ORGANIZATION_SCOPE', 'name' => 'Globex']),
+        ];
         $answer(202, array_merge($account, [
+            'organizations' => $organizations,
             'session' => [
                 'accessToken' => 'A_SESSION_TOKEN',
                 'sessionStartAt' => 1_700_000_000,

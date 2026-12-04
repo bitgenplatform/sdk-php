@@ -136,7 +136,7 @@ class CoreResource
     private function organization(string|Organization|OrganizationListItem|UserOrganization|null $organization): string
     {
         return Path::segment(match (true) {
-            $organization === null => $this->http->scope,
+            $organization === null => $this->http->scope(),
             is_string($organization) => $organization,
             default => $organization->uuid,
         }, 'organization');

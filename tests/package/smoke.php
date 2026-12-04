@@ -52,6 +52,19 @@ $signed = new BitgenClient(
     isSsl: false,
 );
 
+// a session signs in without a scope: the organizations come with the sign-in, the application chooses one
+$choosing = new BitgenClient(login: 'jean@valjean.fr', password: 'A_PASSWORD', host: '127.0.0.1', port: $port, isSsl: false);
+try {
+    $choosing->customer->list();
+    check('a call that needs a scope is refused without one', false);
+} catch (InvalidArgumentException $e) {
+    check('a call that needs a scope is refused without one', str_starts_with($e->getMessage(), 'This call needs a scope'), $e->getMessage());
+}
+$offered = $choosing->auth->login()->organizations ?? [];
+check('the sign-in answers the organizations', count($offered) === 2, (string) count($offered));
+$choosing->useScope($offered[0]->uuid);
+check('the organization chosen, the calls go through', $choosing->customer->list()->count === 1);
+
 // account: the whole file of the signed-in person, with the organizations and the invitation awaiting an answer
 $me = $signed->account->get();
 check('account.get maps the person', $me->account->email !== '', $me->account->email);

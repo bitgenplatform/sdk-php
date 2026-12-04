@@ -139,7 +139,7 @@ class OrganizationResource
     private function organization(string|Organization|OrganizationListItem|UserOrganization|null $organization): string
     {
         $value = match (true) {
-            $organization === null => $this->http->scope,
+            $organization === null => $this->http->scope(),
             is_string($organization) => $organization,
             default => $organization->uuid,
         };

@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace Bitgen\Sdk\Tests\Resource;
 
+use Bitgen\Sdk\BitgenClient;
 use Bitgen\Sdk\Exception\BitgenException;
 use Bitgen\Sdk\Http\HttpClient;
 use Bitgen\Sdk\Http\SessionCredentials;
 use Bitgen\Sdk\Http\TransportException;
+use Bitgen\Sdk\Resource\ApikeysResource;
 use Bitgen\Sdk\Resource\AuthResource;
+use Bitgen\Sdk\Resource\CustomerResource;
+use Bitgen\Sdk\Resource\WebhooksResource;
 use Bitgen\Sdk\Tests\Http\FakeTransport;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
@@ -19,6 +23,10 @@ final class AuthResourceTest extends TestCase
     private const TOKEN = 'session-token-1';
     private const NEXT_TOKEN = 'session-token-2';
     private const TFA_TOKEN = 'tfa-token';
+    /** What a call that needs an organization answers, before any request, while a session client has none */
+    private const NO_SCOPE = 'This call needs a scope: call $client->useScope() with one of the organizations of the session, or give scope in the configuration';
+    /** A sign-in answer without the key at all */
+    private const ABSENT = 'absent';
 
     private FakeTransport $transport;
 
@@ -31,14 +39,16 @@ final class AuthResourceTest extends TestCase
      * An account as the API answers it to a sign-in: the user, and the session to carry. `$length` is how long the
      * API gives it, in seconds — what the SDK counts from, rather than the epoch of its end.
      */
-    private static function account(string $token, int $length = 3600, bool $rememberMe = false): string
+    private static function account(string $token, int $length = 3600, bool $rememberMe = false, mixed $organizations = AccountResourceTest::ME['organizations']): string
     {
         $now = time();
+        $answer = ['uuid' => 'user-uuid', 'organizations' => $organizations];
+        if ($organizations === self::ABSENT) {
+            unset($answer['organizations']);
+        }
+        $answer['session'] = ['accessToken' => $token, 'sessionStartAt' => $now, 'sessionEndAt' => $now + $length, 'rememberMe' => $rememberMe];
 
-        return json_encode([
-            'uuid' => 'user-uuid',
-            'session' => ['accessToken' => $token, 'sessionStartAt' => $now, 'sessionEndAt' => $now + $length, 'rememberMe' => $rememberMe],
-        ], JSON_THROW_ON_ERROR);
+        return json_encode($answer, JSON_THROW_ON_ERROR);
     }
 
     private static function error(int $status, string $code): string
@@ -47,11 +57,24 @@ final class AuthResourceTest extends TestCase
     }
 
     /** A client signing in with a login and a password */
-    private function signingIn(bool $remember = false): HttpClient
+    private function signingIn(bool $remember = false, ?string $scope = 'org-uuid'): HttpClient
     {
         $credentials = new SessionCredentials('user@example.com', 'secret-password', $remember, null);
 
-        return new HttpClient($this->transport, 'org-uuid', $credentials, 'https://api.test', 1000, 'ua');
+        return new HttpClient($this->transport, $scope, $credentials, 'https://api.test', 1000, 'ua');
+    }
+
+    /** Asserts that `$call` is refused for the missing scope, before any request */
+    private function assertRefusedWithoutScope(callable $call): void
+    {
+        $before = count($this->transport->requests);
+        try {
+            $call();
+            self::fail('expected an InvalidArgumentException');
+        } catch (InvalidArgumentException $e) {
+            self::assertSame(self::NO_SCOPE, $e->getMessage());
+        }
+        self::assertCount($before, $this->transport->requests);
     }
 
     /**
@@ -604,6 +627,107 @@ final class AuthResourceTest extends TestCase
 
         self::assertSame('other-org', $this->transport->last()['headers']['BITGEN-Scope']);
         self::assertSame('Bearer ' . self::TOKEN, $this->transport->last()['headers']['Authorization']);
-        self::assertSame('other-org', $http->scope);
+        self::assertSame('other-org', $http->scope());
+    }
+
+    public function testAKeyAlwaysNamesItsOrganizationASessionMayGoWithoutOneNeverAnEmptyOne(): void
+    {
+        foreach ([
+            static fn () => new BitgenClient(apiKey: 'k'),
+            static fn () => new BitgenClient(scope: '', login: 'user@example.com', password: 'p'),
+        ] as $build) {
+            try {
+                $build();
+                self::fail('expected an InvalidArgumentException');
+            } catch (InvalidArgumentException $e) {
+                self::assertSame('scope must be a non-empty string', $e->getMessage());
+            }
+        }
+        self::assertNull((new BitgenClient(login: 'user@example.com', password: 'p'))->auth->session());
+        self::assertSame(self::TOKEN, (new BitgenClient(token: self::TOKEN))->auth->session()?->token);
+    }
+
+    public function testWithoutAScopeSigningInAnswersTheOrganizationsAndAScopedCallIsRefusedBeforeAnyRequest(): void
+    {
+        $http = $this->signingIn(scope: null);
+        $auth = new AuthResource($http);
+
+        // refused before the lazy sign-in: not even the sign-in leaves
+        $this->assertRefusedWithoutScope(static fn () => $http->get('/asset'));
+        self::assertSame([], $this->transport->requests);
+
+        $this->transport->willAnswer(202, self::account(self::TOKEN));
+        $organizations = $auth->login()->organizations;
+        self::assertNotNull($organizations);
+        self::assertCount(1, $organizations);
+        self::assertSame('org-uuid', $organizations[0]->uuid);
+        self::assertSame('ACME', $organizations[0]->name);
+        self::assertSame(['POST https://api.test/account/login'], $this->paths());
+        self::assertArrayNotHasKey('BITGEN-Scope', $this->transport->requests[0]['headers']);
+
+        // signed in, still no organization chosen: refused, nothing sent — the same refusal where the scope is a path
+        // segment or a field of the body
+        $this->assertRefusedWithoutScope(static fn () => $http->get('/asset'));
+        $this->assertRefusedWithoutScope(static fn () => (new ApikeysResource($http))->list());
+        $this->assertRefusedWithoutScope(static fn () => (new WebhooksResource($http))->subscribe('a-webhook-type'));
+
+        // one organization: the application takes it
+        $http->useScope($organizations[0]->uuid);
+        $this->transport->willAnswer(200, '{"count":0}');
+        $http->get('/asset');
+        self::assertSame('org-uuid', $this->transport->last()['headers']['BITGEN-Scope']);
+        self::assertSame('Bearer ' . self::TOKEN, $this->transport->last()['headers']['Authorization']);
+    }
+
+    public function testWithoutAScopeTheSecondFactorAndTheSignOutGoThroughTheHeaderLeftOut(): void
+    {
+        $auth = new AuthResource($this->signingIn(scope: null));
+        $this->transport
+            ->willAnswer(202, json_encode(['token' => self::TFA_TOKEN, 'checker' => 'tfa', 'isAuth' => false], JSON_THROW_ON_ERROR))
+            ->willAnswer(202, self::account(self::NEXT_TOKEN))
+            ->willAnswer(202, '[]');
+
+        self::assertNull($auth->login()->organizations);
+        self::assertCount(1, $auth->tfa('123456')->organizations ?? []);
+        $auth->logout();
+
+        self::assertSame([
+            'POST https://api.test/account/login', 'PATCH https://api.test/account/login', 'DELETE https://api.test/account/login/logout',
+        ], $this->paths());
+        foreach ($this->transport->requests as $request) {
+            self::assertArrayNotHasKey('BITGEN-Scope', $request['headers']);
+        }
+        self::assertNull($auth->session());
+    }
+
+    public function testTheOrganizationsStayWithTheSessionAndARenewalBringsTheNewOnes(): void
+    {
+        $http = $this->signingIn();
+        $auth = new AuthResource($http);
+        $this->transport->willAnswer(202, self::account(self::TOKEN));
+        $auth->login();
+
+        self::assertCount(1, $auth->login()->organizations ?? []);
+        self::assertCount(1, $auth->session()->organizations ?? []);
+        self::assertCount(1, $this->transport->requests);
+
+        // the session is refused: the SDK signs in again, and the answer of that sign-in is what it holds
+        $this->transport
+            ->willAnswer(401, self::error(401, 'token_missmatch'))
+            ->willAnswer(202, self::account(self::NEXT_TOKEN, organizations: []))
+            ->willAnswer(200, '{"count":0}');
+        $http->get('/asset');
+        self::assertSame([], $auth->session()?->organizations);
+
+        // a session carried from a token comes with no sign-in answer
+        self::assertNull($auth->use(self::TOKEN)->organizations);
+    }
+
+    public function testAUserWhoWorksNowhereNullOrNothingReadsAsNoOrganization(): void
+    {
+        foreach ([null, self::ABSENT] as $organizations) {
+            $this->transport->willAnswer(202, self::account(self::TOKEN, organizations: $organizations));
+            self::assertSame([], (new AuthResource($this->signingIn(scope: null)))->login()->organizations);
+        }
     }
 }

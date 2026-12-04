@@ -7,6 +7,7 @@ namespace Bitgen\Sdk\Http;
 use Bitgen\Sdk\Exception\BitgenException;
 use Bitgen\Sdk\Model\AuthSession;
 use Bitgen\Sdk\Model\Cast;
+use Bitgen\Sdk\Model\UserOrganization;
 use InvalidArgumentException;
 use LogicException;
 
@@ -41,6 +42,8 @@ final class SessionCredentials implements Credentials
     private ?int $expiresAt = null;
     private bool $rememberMe = false;
     private bool $tfaPending = false;
+    /** @var list<UserOrganization>|null */
+    private ?array $organizations = null;
 
     public function __construct(
         private readonly ?string $login,
@@ -238,6 +241,7 @@ final class SessionCredentials implements Credentials
         $this->startAt = $read->startAt;
         $this->endAt = $read->endAt;
         $this->rememberMe = $read->rememberMe;
+        $this->organizations = $read->organizations;
         $length = self::lengthOf($this->startAt, $this->endAt);
         $this->expiresAt = $length === null ? null : time() + $length - self::EARLY_RENEWAL;
 
@@ -268,6 +272,7 @@ final class SessionCredentials implements Credentials
             $tfaPending ? null : Cast::nullableInt($session, 'sessionEndAt'),
             !$tfaPending && Cast::bool($session, 'rememberMe'),
             $tfaPending,
+            $tfaPending ? null : Cast::objects($answer, 'organizations', UserOrganization::fromArray(...)),
         );
     }
 
@@ -297,6 +302,7 @@ final class SessionCredentials implements Credentials
         $this->expiresAt = null;
         $this->rememberMe = false;
         $this->tfaPending = false;
+        $this->organizations = null;
     }
 
     /** How long the API gave the session, in seconds — null when its answer does not say */
@@ -318,6 +324,7 @@ final class SessionCredentials implements Credentials
             $this->endAt,
             $this->rememberMe,
             $this->tfaPending,
+            $this->organizations,
         );
     }
 }

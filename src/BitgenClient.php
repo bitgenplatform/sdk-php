@@ -48,7 +48,7 @@ use InvalidArgumentException;
  *
  * ```php
  * $client = new BitgenClient(scope: 'YOUR_ORGANIZATION_SCOPE', apiKey: 'YOUR_API_KEY', env: Env::SANDBOX);
- * $client = new BitgenClient(scope: 'YOUR_ORGANIZATION_SCOPE', login: 'user@example.com', password: 'THEIR_PASSWORD');
+ * $client = new BitgenClient(login: 'user@example.com', password: 'THEIR_PASSWORD'); // the scope is chosen after signing in
  * ```
  */
 class BitgenClient
@@ -110,7 +110,8 @@ class BitgenClient
     /**
      * Exactly one way to authenticate: `$apiKey`, `$login` with `$password`, or `$token`.
      *
-     * @param string      $scope    uuid of the organization the calls are made in (`BITGEN-Scope` header)
+     * @param string|null $scope    uuid of the organization the calls are made in (`BITGEN-Scope` header) — required with
+     *                              `$apiKey`; a session may sign in without it and be given it by `useScope()`
      * @param string|null $apiKey   the raw key of a machine integration (`Api-key` header)
      * @param string      $env      target environment, one of the `Env` constants — `Env::PRODUCTION` by default
      * @param string|null $host     custom hostname (bare: no scheme, port or path), used instead of `$env`
@@ -125,7 +126,7 @@ class BitgenClient
      * @throws InvalidArgumentException
      */
     public function __construct(
-        string $scope,
+        ?string $scope = null,
         ?string $apiKey = null,
         string $env = Env::PRODUCTION,
         ?string $host = null,
@@ -137,7 +138,10 @@ class BitgenClient
         ?string $token = null,
         bool $remember = false,
     ) {
-        self::requireHeaderValue($scope, 'scope');
+        // A key always names its organization; a session may choose it after signing in
+        if ($scope !== null || $apiKey !== null) {
+            self::requireHeaderValue($scope ?? '', 'scope');
+        }
 
         $http = new HttpClient(
             new CurlTransport(),
@@ -175,7 +179,10 @@ class BitgenClient
         $this->http = $http;
     }
 
-    /** Work in another organization from now on — its uuid replaces the `scope` of the configuration, the credentials stay */
+    /**
+     * Work in this organization from now on — its uuid replaces the `scope` of the configuration, the credentials stay.
+     * With a session, it is how the organization chosen among the `organizations` of the sign-in is given.
+     */
     public function useScope(string $scope): void
     {
         self::requireHeaderValue($scope, 'scope');

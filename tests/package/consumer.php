@@ -48,6 +48,18 @@ function signedIn(): BitgenClient
     return new BitgenClient(login: 'jean@valjean.fr', password: 'A_PASSWORD', scope: 'ORGANIZATION_UUID');
 }
 
+/** A session signs in without a scope, and the application chooses among the organizations of the sign-in */
+function chosen(): BitgenClient
+{
+    $client = new BitgenClient(login: 'jean@valjean.fr', password: 'A_PASSWORD');
+    $organizations = $client->auth->login()->organizations ?? [];
+    foreach ($organizations as $organization) {
+        $client->useScope($organization->uuid);
+    }
+
+    return $client;
+}
+
 function readsItsOwnAccount(): string
 {
     $client = signedIn();

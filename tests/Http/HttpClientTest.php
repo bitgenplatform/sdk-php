@@ -39,7 +39,7 @@ final class HttpClientTest extends TestCase
         ], $request['headers']);
         self::assertNull($request['body']);
         self::assertSame(30_000, $request['timeoutMs']);
-        self::assertSame('org-uuid', $this->http->scope);
+        self::assertSame('org-uuid', $this->http->scope());
     }
 
     public function testQueryStringSkipsNullsAndWritesBooleansAsWords(): void

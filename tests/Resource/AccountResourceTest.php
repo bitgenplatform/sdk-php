@@ -100,6 +100,14 @@ final class AccountResourceTest extends TestCase
         return new AccountResource(new HttpClient($this->transport, 'org-uuid', $credentials, 'https://api.test', 1000, 'ua'));
     }
 
+    /** A resource on a client that carries a session opened with a token, and no scope chosen yet */
+    private function unscoped(): AccountResource
+    {
+        $credentials = new SessionCredentials(null, null, false, self::TOKEN);
+
+        return new AccountResource(new HttpClient($this->transport, null, $credentials, 'https://api.test', 1000, 'ua'));
+    }
+
     /** A resource on a client that carries an API key */
     private function keyed(): AccountResource
     {
@@ -364,6 +372,7 @@ final class AccountResourceTest extends TestCase
         $account = $this->keyed();
         $this->transport->willAnswer(202, self::json([
             'uuid' => 'user-uuid',
+            'organizations' => self::ME['organizations'],
             'session' => ['accessToken' => self::TOKEN, 'sessionStartAt' => 1796154520, 'sessionEndAt' => 1796158120, 'rememberMe' => false],
         ]));
         $session = $account->activate(uuid: 'user-uuid', hash: 'a-hash', password: self::NEW_PASSWORD);
@@ -376,6 +385,9 @@ final class AccountResourceTest extends TestCase
         self::assertSame(self::TOKEN, $session->token);
         self::assertSame(1796158120, $session->endAt);
         self::assertFalse($session->isTfaRequired);
+        // the activation opens a session as a sign-in does: the organizations to choose from come with it
+        self::assertSame('org-uuid', ($session->organizations ?? [])[0]->uuid ?? null);
+        self::assertCount(1, $session->organizations ?? []);
 
         // an account that may not sign in is only confirmed: no session to carry
         $this->transport->willAnswer(202, self::json(['uuid' => 'user-uuid']));
@@ -422,5 +434,50 @@ final class AccountResourceTest extends TestCase
                 self::assertSame($code, $e->errorCode);
             }
         }
+    }
+
+    public function testWithoutAScopeGetReadsTheOrganizationsAndThePublicCallsGoThrough(): void
+    {
+        $account = $this->unscoped();
+        $this->transport
+            ->willAnswer(200, self::json(self::ME))
+            ->willAnswer(202, '[]')
+            ->willAnswer(202, '[]')
+            ->willAnswer(201, self::json(['uuid' => 'user-uuid']))
+            ->willAnswer(202, self::json(['uuid' => 'user-uuid', 'session' => self::ME['session']]));
+
+        self::assertSame('org-uuid', $account->get()->organizations[0]->uuid);
+        $account->requestPasswordReset('user@example.com');
+        $account->resetPassword('reset-code', self::NEW_PASSWORD);
+        $account->register('user@example.com', self::NEW_PASSWORD);
+        self::assertSame(self::TOKEN, $account->activate(uuid: 'user-uuid', hash: 'a-hash', password: self::NEW_PASSWORD)?->token);
+
+        self::assertSame([
+            'GET https://api.test/account', 'POST https://api.test/account/security/password', 'PATCH https://api.test/account/security/password',
+            'POST https://api.test/account/register', 'PATCH https://api.test/account/register',
+        ], array_map(static fn (array $request): string => $request['method'] . ' ' . $request['url'], $this->transport->requests));
+        foreach ($this->transport->requests as $request) {
+            self::assertArrayNotHasKey('BITGEN-Scope', $request['headers']);
+        }
+
+        // what needs an organization is refused before any request
+        try {
+            $account->collaborations();
+            self::fail('expected an InvalidArgumentException');
+        } catch (InvalidArgumentException $e) {
+            self::assertStringStartsWith('This call needs a scope', $e->getMessage());
+        }
+        self::assertCount(5, $this->transport->requests);
+
+        // with a scope it goes too, and carries it
+        $this->transport->willAnswer(200, self::json(self::ME));
+        $this->signedIn()->get();
+        self::assertSame('org-uuid', $this->transport->last()['headers']['BITGEN-Scope']);
+    }
+
+    public function testGetReadsNullOrganizationsAsAnEmptyList(): void
+    {
+        $this->transport->willAnswer(200, self::json(['organizations' => null] + self::ME));
+        self::assertSame([], $this->unscoped()->get()->organizations);
     }
 }

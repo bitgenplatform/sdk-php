@@ -44,7 +44,7 @@ class AccountResource
     {
         $this->http->requireSession('$client->account->get()');
 
-        return Me::fromArray(Cast::answer($this->http->get('/account')));
+        return Me::fromArray(Cast::answer($this->http->request('GET', '/account', unscoped: true)));
     }
 
     /**

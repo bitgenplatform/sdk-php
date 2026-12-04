@@ -90,7 +90,7 @@ class WebhooksResource
      */
     public function subscribe(string|WebhookType $event): Created
     {
-        $body = ['organization' => $this->http->scope, 'event' => $event instanceof WebhookType ? $event->uuid : $event];
+        $body = ['organization' => $this->http->scope(), 'event' => $event instanceof WebhookType ? $event->uuid : $event];
 
         return Created::fromArray(Cast::answer($this->http->post('/webhooks', $body)));
     }
@@ -213,7 +213,7 @@ class WebhooksResource
     /** The scope of the key, as the `{organization}` path segment */
     private function organization(): string
     {
-        return Path::segment($this->http->scope, 'scope');
+        return Path::segment($this->http->scope(), 'scope');
     }
 
     private static function subscriber(string|Subscriber $subscriber): string

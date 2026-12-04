@@ -113,7 +113,7 @@ class ApikeysResource
     /** The scope of the key, as the `{organization}` path segment */
     private function organization(): string
     {
-        return Path::segment($this->http->scope, 'scope');
+        return Path::segment($this->http->scope(), 'scope');
     }
 
     /**

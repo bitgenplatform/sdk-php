@@ -111,6 +111,16 @@ final class HttpClient implements AuthTransport
     }
 
     /**
+     * Whether the client signs in a person, rather than calling with an API key
+     *
+     * @internal
+     */
+    public function hasSession(): bool
+    {
+        return $this->credentials instanceof SessionCredentials;
+    }
+
+    /**
      * Refuses, before any request, a call only a signed-in person may make: the API would answer
      * `400 missing_account_id` or refuse the whole call.
      *

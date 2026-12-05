@@ -8,6 +8,7 @@ use Bitgen\Sdk\Exception\BitgenException;
 use Bitgen\Sdk\Http\HttpClient;
 use Bitgen\Sdk\Http\SessionCredentials;
 use Bitgen\Sdk\Model\Account;
+use Bitgen\Sdk\Model\CollaborationRole;
 use Bitgen\Sdk\Model\Created;
 use Bitgen\Sdk\Model\Customer;
 use Bitgen\Sdk\Model\CustomerState;
@@ -82,7 +83,7 @@ final class CustomerResourceTest extends TestCase
         return $body;
     }
 
-    public function testCreateSendsTheExactBodyWithTheScopeAsOrganizationAndNoRole(): void
+    public function testCreateSendsTheExactBodyWithTheScopeAsOrganization(): void
     {
         $this->transport->willAnswer(201, '{"uuid":"c-1"}');
         $created = $this->customer->create(email: 'jean@valjean.fr', manager: 'man-1', firstname: 'Jean', locale: Locale::FR);
@@ -96,7 +97,7 @@ final class CustomerResourceTest extends TestCase
             'group' => ['manager' => 'man-1', 'organization' => 'org-uuid'],
             'locale' => 'FR',
         ], $this->lastBody());
-        // (the exact body above proves it: no `role`, the organization is the scope)
+        // (the exact body above proves it: no `role` when none is given, the organization is the scope)
 
         // every option, needActivation / notify travel as given (false is sent, not dropped)
         $this->customer->create(email: 'a@b.c', manager: 'm', lastname: 'V', fin: 'FIN', needActivation: false, notify: false, locale: Locale::EN, organization: OrganizationCategory::B2B);
@@ -106,6 +107,65 @@ final class CustomerResourceTest extends TestCase
             'locale' => 'EN',
             'organization' => 'B2B',
         ], $this->lastBody());
+    }
+
+    public function testCreateSendsTheRoleAsGivenEachRoleCreateGives(): void
+    {
+        $roles = ['ROLE_USER', 'ROLE_EMPLOYEE', 'ROLE_DEV', 'ROLE_RESPONSIBLE', 'ROLE_COMPLIANCE', 'ROLE_COMPLIANCE_ADMIN', 'ROLE_ADMIN'];
+        foreach ($roles as $role) {
+            $this->transport->willAnswer(201, '{"uuid":"c-1"}');
+            $this->customer->create(email: 'a@b.c', manager: 'm', role: $role);
+            self::assertSame(['account' => ['email' => 'a@b.c'], 'group' => ['manager' => 'm', 'role' => $role, 'organization' => 'org-uuid']], $this->lastBody());
+        }
+    }
+
+    public function testCreateRefusesARoleCreateDoesNotGiveBeforeAnyRequest(): void
+    {
+        foreach (['ROLE_APP', 'ROLE_OWNER', 'ROLE_SUPER_ADMIN', 'role_admin', 'ADMIN', ''] as $role) {
+            foreach ([$this->customer, $this->session] as $customer) {
+                try {
+                    $customer->create(email: 'a@b.c', manager: 'm', role: $role);
+                    self::fail('expected an InvalidArgumentException');
+                } catch (InvalidArgumentException $e) {
+                    self::assertSame('role must be ROLE_USER, ROLE_EMPLOYEE, ROLE_DEV, ROLE_RESPONSIBLE, ROLE_COMPLIANCE, ROLE_COMPLIANCE_ADMIN or ROLE_ADMIN', $e->getMessage());
+                }
+            }
+        }
+        self::assertSame([], $this->transport->requests);
+    }
+
+    public function testTheManagerIsRequiredWithAKeyAndOptionalWithASession(): void
+    {
+        foreach ([null, CollaborationRole::ADMIN] as $role) {
+            try {
+                $this->customer->create(email: 'a@b.c', role: $role);
+                self::fail('expected an InvalidArgumentException');
+            } catch (InvalidArgumentException $e) {
+                self::assertSame('manager is required with an API key: the uuid of the collaborator who follows the person', $e->getMessage());
+            }
+        }
+        foreach (['', '   '] as $manager) {
+            foreach ([$this->customer, $this->session] as $customer) {
+                try {
+                    $customer->create(email: 'a@b.c', manager: $manager);
+                    self::fail('expected an InvalidArgumentException');
+                } catch (InvalidArgumentException $e) {
+                    self::assertSame('manager must be a non-empty string', $e->getMessage());
+                }
+            }
+        }
+        self::assertSame([], $this->transport->requests);
+
+        // with a session, the person signed in follows the customer: no manager is sent
+        $this->transport->willAnswer(201, '{"uuid":"c-1"}');
+        $this->session->create(email: 'a@b.c');
+        self::assertSame(['account' => ['email' => 'a@b.c'], 'group' => ['organization' => 'org-uuid']], $this->lastBody());
+        $this->transport->willAnswer(201, '{"uuid":"c-1"}');
+        $this->session->create(email: 'a@b.c', role: CollaborationRole::COMPLIANCE);
+        self::assertSame(['account' => ['email' => 'a@b.c'], 'group' => ['role' => 'ROLE_COMPLIANCE', 'organization' => 'org-uuid']], $this->lastBody());
+        $this->transport->willAnswer(201, '{"uuid":"c-1"}');
+        $this->session->create(email: 'a@b.c', manager: 'm');
+        self::assertSame(['account' => ['email' => 'a@b.c'], 'group' => ['manager' => 'm', 'organization' => 'org-uuid']], $this->lastBody());
     }
 
     public function testBusinessCategoryIsRefusedBeforeAnyRequest(): void

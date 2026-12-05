@@ -9,6 +9,7 @@ use Bitgen\Sdk\Http\HttpClient;
 use Bitgen\Sdk\Model\Account;
 use Bitgen\Sdk\Model\Cast;
 use Bitgen\Sdk\Model\Collaboration;
+use Bitgen\Sdk\Model\CollaborationRole;
 use Bitgen\Sdk\Model\Created;
 use Bitgen\Sdk\Model\Customer;
 use Bitgen\Sdk\Model\Locale;
@@ -29,30 +30,43 @@ use InvalidArgumentException;
  */
 class CustomerResource
 {
+    /** The roles `create` gives: the plain customer, then the collaborators up to the administrator */
+    private const ROLES = [
+        CollaborationRole::USER,
+        CollaborationRole::EMPLOYEE,
+        CollaborationRole::DEV,
+        CollaborationRole::RESPONSIBLE,
+        CollaborationRole::COMPLIANCE,
+        CollaborationRole::COMPLIANCE_ADMIN,
+        CollaborationRole::ADMIN,
+    ];
+
     public function __construct(private readonly HttpClient $http)
     {
     }
 
     /**
-     * Create a customer of the key's organization — or attach an existing, KYC-validated account to it.
-     * By default an activation email is sent: the customer stays `CREATED` and invisible to the financial
-     * routes (bank, custody, trading, staking) until they activate (`$needActivation: false` skips it).
+     * Create a customer of the organization — or, with `$role`, a collaborator — or invite an existing,
+     * KYC-validated account to it. By default an activation email is sent: the account stays `CREATED` and
+     * invisible to the financial routes (bank, custody, trading, staking) until they activate (`$needActivation:
+     * false` skips it).
      *
      * @param string             $email          login of the customer
-     * @param string             $manager        uuid of the collaborator of the organization who follows the customer
+     * @param string|null        $manager        uuid of the collaborator of the organization who follows the person — required with an API key; with a session, the person signed in follows them and this value is not read (BITGEN's administrators excepted)
      * @param string|null        $fin            tax identification number, 100 characters max
      * @param bool|null          $needActivation default true: activation email, account `CREATED` until activated — false: usable right away, no email
      * @param bool|null          $notify         default true: the customer receives BITGEN's emails (newsletter) — false: none
      * @param bool|null          $canLogin       default true: the customer may sign in to the BITGEN web application — false: they cannot, and the activation answers only their uuid instead of a session
      * @param string|null        $locale         `FR` (default) or `EN` — a `Locale` constant
      * @param string|null        $organization   category: `CUSTOMER` (default) or `B2B` (also opens a KYB file) — an `OrganizationCategory` constant; `BUSINESS` is reserved to platform administrators
+     * @param string|null        $role           default `CollaborationRole::USER`, a customer; `EMPLOYEE`, `DEV`, `RESPONSIBLE`, `COMPLIANCE`, `COMPLIANCE_ADMIN` or `ADMIN` make the person a collaborator — given only if the manager holds it, or a higher one: otherwise the person is created as a customer, without an error
      *
-     * @throws InvalidArgumentException `$organization` is not an `OrganizationCategory` (`BUSINESS` included), or `$locale` is not `FR` or `EN`
+     * @throws InvalidArgumentException `$organization` is not an `OrganizationCategory` (`BUSINESS` included), `$locale` is not `FR` or `EN`, `$role` is not a role `create` gives, `$manager` is empty, or missing with an API key
      * @throws BitgenException          the API answered an error, or no HTTP answer was received
      */
     public function create(
         string $email,
-        string $manager,
+        ?string $manager = null,
         ?string $firstname = null,
         ?string $lastname = null,
         ?string $fin = null,
@@ -61,7 +75,14 @@ class CustomerResource
         ?bool $canLogin = null,
         ?string $locale = null,
         ?string $organization = null,
+        ?string $role = null,
     ): Created {
+        if ($manager !== null && trim($manager) === '') {
+            throw new InvalidArgumentException('manager must be a non-empty string');
+        }
+        if ($manager === null && !$this->http->hasSession()) {
+            throw new InvalidArgumentException('manager is required with an API key: the uuid of the collaborator who follows the person');
+        }
         $body = [
             'account' => self::compact([
                 'email' => $email,
@@ -72,8 +93,12 @@ class CustomerResource
                 'notify' => $notify,
                 'canLogin' => $canLogin,
             ]),
-            // Only the manager comes from the caller: the organization is always the scope, and no role is ever sent (the API takes ROLE_USER)
-            'group' => ['manager' => $manager, 'organization' => $this->http->scope()],
+            // The organization is always the scope: a caller never picks another one
+            'group' => self::compact([
+                'manager' => $manager,
+                'role' => $role === null ? null : Enum::ensure($role, self::ROLES, 'role'),
+                'organization' => $this->http->scope(),
+            ]),
             'locale' => self::locale($locale),
             // `BUSINESS` is reserved to platform administrators: refused here, like any string outside the list
             'organization' => $organization === null ? null : Enum::ensure($organization, OrganizationCategory::VALUES, 'organization'),

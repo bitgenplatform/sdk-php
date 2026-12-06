@@ -158,7 +158,7 @@ class AccountResource
     /**
      * Closes the account — BITGEN keeps this call for its own administrators
      *
-     * @param string|null $rebalanceTo who takes over the people this account was responsible for
+     * @param string|null $rebalanceTo the uuid of the account that takes over the people this one was responsible for
      *
      * @throws BitgenException          the API answered an error, or no HTTP answer was received
      * @throws InvalidArgumentException the client carries an API key — nothing was sent

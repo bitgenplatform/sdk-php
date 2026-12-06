@@ -19,6 +19,11 @@ final readonly class IdentityStep
         public ?string $selected = null,
         /** The decisions taken on the step, oldest first — empty until the first one */
         public array $history = [],
+        /**
+         * How many times the identity provider refused the step on its own — 0 until the first refusal. At the
+         * third, the step is rejected and goes to a person. Starts again when the file is renewed
+         */
+        public int $attempts = 0,
     ) {
     }
 
@@ -30,6 +35,7 @@ final readonly class IdentityStep
             Cast::nullableInt($data, 'submittedAt'),
             Cast::nullableString($data, 'selected'),
             Cast::objects($data, 'history', IdentityReview::fromArray(...)),
+            Cast::int($data, 'attempts'),
         );
     }
 }

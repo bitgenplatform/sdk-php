@@ -19,12 +19,13 @@ use Bitgen\Sdk\Model\UserSummary;
 use Bitgen\Sdk\Page;
 use Bitgen\Sdk\Support\Enum;
 use Bitgen\Sdk\Support\Path;
+use Bitgen\Sdk\Support\Text;
 use Bitgen\Sdk\Support\UserId;
 use InvalidArgumentException;
 
 /**
  * `/customer`, `/account` — the customers of the organization (`$client->customer`). Freezing an account and
- * writing its address are the compliance's, with a session.
+ * writing its address are the compliance's, with a session; removing one is kept for BITGEN's administrators.
  *
  * @phpstan-import-type UserRef from UserId
  */
@@ -40,6 +41,12 @@ class CustomerResource
         CollaborationRole::COMPLIANCE_ADMIN,
         CollaborationRole::ADMIN,
     ];
+
+    /** The details `update` writes under `account`, with the length of their column: beyond it, the API fails */
+    private const DETAILS = ['firstname' => 255, 'lastname' => 255, 'email' => 512, 'phoneZone' => 6, 'fin' => 100];
+
+    /** `phone_number` is a signed integer column */
+    private const PHONE_MAX = 2147483647;
 
     public function __construct(private readonly HttpClient $http)
     {
@@ -112,16 +119,17 @@ class CustomerResource
      *
      * @param bool|null   $includeClosed also the `CLOSED` customers
      * @param string|null $manager       only the customers directly managed by this collaborator (uuid)
+     * @param bool|null   $strict        with a session, only the customers of the organization of the scope — a key is always bounded to it
      *
      * @return Page<Customer>
      *
      * @throws BitgenException          the API answered an error, or no HTTP answer was received
      * @throws InvalidArgumentException an argument is invalid — nothing was sent
      */
-    public function list(?int $offset = null, ?int $limit = null, ?bool $includeClosed = null, ?string $manager = null): Page
+    public function list(?int $offset = null, ?int $limit = null, ?bool $includeClosed = null, ?string $manager = null, ?bool $strict = null): Page
     {
         return Page::fromArray(
-            Cast::answer($this->http->get('/customer', ['offset' => $offset, 'limit' => $limit, 'includeClosed' => $includeClosed, 'manager' => $manager])),
+            Cast::answer($this->http->get('/customer', ['offset' => $offset, 'limit' => $limit, 'includeClosed' => $includeClosed, 'manager' => $manager, 'strict' => $strict])),
             Customer::fromArray(...),
         );
     }
@@ -140,20 +148,47 @@ class CustomerResource
     }
 
     /**
-     * Update the settings a key may write: theme, locale, notifications — nothing else is sent
+     * Update an account — a field left out keeps its value. A key writes the settings: theme, locale,
+     * notifications. The details — names, email, phone, tax number — need a session: the person may change their
+     * own `$email` and `$fin`, the compliance of the organization all of them; for anybody else, the API writes none
+     * and answers all the same.
      *
      * @param UserRef                                     $user
      * @param string|null                                 $locale        `FR` or `EN` — a `Locale` constant
      * @param array{login?: bool, newsletter?: bool}|null $notifications
+     * @param string|null                                 $firstname     255 characters max
+     * @param string|null                                 $lastname      255 characters max
+     * @param string|null                                 $email         changes the login as well — 512 characters max
+     * @param string|null                                 $phoneZone     the country calling code, such as `+33` — 6 characters max
+     * @param int|string|null                             $phoneNumber   without its zone nor its leading zero, such as `612345678` — a whole number up to 2147483647, or its digits
+     * @param string|null                                 $fin           tax identification number, 100 characters max
      *
      * @throws BitgenException          the API answered an error, or no HTTP answer was received
-     * @throws InvalidArgumentException an argument is invalid — nothing was sent
+     * @throws InvalidArgumentException an argument is invalid, or the client carries an API key and a detail is given — nothing was sent
      */
-    public function update(string|Created|Customer|Account|UserSummary|OrderUser $user, ?string $theme = null, ?string $locale = null, ?array $notifications = null): void
-    {
+    public function update(
+        string|Created|Customer|Account|UserSummary|OrderUser $user,
+        ?string $theme = null,
+        ?string $locale = null,
+        ?array $notifications = null,
+        ?string $firstname = null,
+        ?string $lastname = null,
+        ?string $email = null,
+        ?string $phoneZone = null,
+        int|string|null $phoneNumber = null,
+        ?string $fin = null,
+    ): void {
+        $path = '/account/' . Path::segment(UserId::resolve($user), 'user');
+        $account = self::details(['firstname' => $firstname, 'lastname' => $lastname, 'email' => $email, 'phoneZone' => $phoneZone, 'fin' => $fin]);
+        if ($phoneNumber !== null) {
+            $account['phoneNumber'] = self::phoneNumber($phoneNumber);
+        }
+        if ($account !== []) {
+            $this->http->requireSession('$client->customer->update() with $firstname, $lastname, $email, $phoneZone, $phoneNumber or $fin');
+        }
         $action = self::compact(['theme' => $theme, 'locale' => self::locale($locale)]);
-        $body = self::compact(['action' => $action === [] ? null : $action, 'notifications' => $notifications]);
-        $this->http->put('/account/' . Path::segment(UserId::resolve($user), 'user'), $body);
+        $body = self::compact(['action' => $action === [] ? null : $action, 'notifications' => $notifications, 'account' => $account]);
+        $this->http->put($path, $body);
     }
 
     /**
@@ -228,6 +263,67 @@ class CustomerResource
             Cast::answer($this->http->get('/account/' . Path::segment(UserId::resolve($user), 'user') . '/collaborations', ['includeRevoked' => $includeRevoked])),
             Collaboration::fromArray(...),
         );
+    }
+
+    /**
+     * Removes an account, by uuid — kept for BITGEN's administrators, with a session. A person who also belongs to
+     * other organizations only loses their link to this one; otherwise the account is closed.
+     *
+     * @param UserRef     $user
+     * @param string|null $rebalanceTo the uuid of the account that takes over the people this one was responsible for
+     *
+     * @throws BitgenException          the API answered an error, or no HTTP answer was received
+     * @throws InvalidArgumentException an argument is invalid, or the client carries an API key — nothing was sent
+     */
+    public function remove(string|Created|Customer|Account|UserSummary|OrderUser $user, ?string $rebalanceTo = null): void
+    {
+        $this->http->requireSession('$client->customer->remove()');
+        $path = '/account/' . Path::segment(UserId::resolve($user), 'user');
+        if ($rebalanceTo !== null && Text::isBlank($rebalanceTo)) {
+            throw new InvalidArgumentException('rebalanceTo must be a non-empty string');
+        }
+        $this->http->delete($path, self::compact(['rebalanceTo' => $rebalanceTo]));
+    }
+
+    /**
+     * The details given to `update`, each one checked against its column
+     *
+     * @param array<string, string|null> $values
+     *
+     * @return array<string, string>
+     *
+     * @throws InvalidArgumentException
+     */
+    private static function details(array $values): array
+    {
+        $details = [];
+        foreach ($values as $name => $value) {
+            if ($value === null) {
+                continue;
+            }
+            $max = self::DETAILS[$name];
+            if (Text::isBlank($value) || mb_strlen($value, 'UTF-8') > $max) {
+                throw new InvalidArgumentException($name . ' must be a non-empty string of at most ' . $max . ' characters');
+            }
+            $details[$name] = $value;
+        }
+
+        return $details;
+    }
+
+    /**
+     * A phone number without its zone, as a whole number or the string of its digits
+     *
+     * @throws InvalidArgumentException
+     */
+    private static function phoneNumber(int|string $value): int|string
+    {
+        $valid = is_int($value) ? $value >= 0 : preg_match('/^[0-9]+$/', $value) === 1;
+        if (!$valid || (float) $value > self::PHONE_MAX) {
+            throw new InvalidArgumentException('phoneNumber must be a whole number from 0 to ' . self::PHONE_MAX . ', or the string of its digits');
+        }
+
+        return $value;
     }
 
     /**

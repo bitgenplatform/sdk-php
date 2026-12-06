@@ -176,7 +176,7 @@ function verifies(IdentityStep $step): array
     $client->identity->validate('CUSTOMER_UUID', 'residency');
     $client->identity->reject('CUSTOMER_UUID', 'identity', 'expired');
     $client->identity->request('CUSTOMER_UUID', 'residency', 'too old');
-    $labels[] = ($step->selected ?? 'none') . ' ' . $step->status . ' ' . ($step->submittedAt ?? 0);
+    $labels[] = ($step->selected ?? 'none') . ' ' . $step->status . ' ' . ($step->submittedAt ?? 0) . ' ' . $step->attempts;
     foreach ($step->history as $review) {
         $labels[] = $review->action . ' ' . ($review->reason ?? '') . ' ' . $review->at . ' ' . $review->by;
     }
@@ -241,6 +241,10 @@ function governsTheCustomers(Created $customer): string
     signedIn()->customer->freeze($customer);
     signedIn()->customer->unfreeze($customer);
     signedIn()->customer->address($customer, address: '35 rue du Bac, 75007 Paris');
+    signedIn()->customer->update($customer, lastname: 'Valjean', phoneZone: '+33', phoneNumber: '0612345678', fin: 'FR123');
+    signedIn()->customer->update($customer, phoneNumber: 612345678);
+    $strict = signedIn()->customer->list(strict: true);
+    signedIn()->customer->remove($customer, rebalanceTo: 'MANAGER_UUID');
     $links = keyed()->customer->collaborations($customer, includeRevoked: true);
     $config = signedIn()->organization->config();
     signedIn()->organization->configure(['global' => ['users_notifications' => [CustomerNotification::BANK_CREDITED => true]]]);
@@ -252,6 +256,7 @@ function governsTheCustomers(Created $customer): string
         $config->global->user_can_actions ? 'customers act' : 'customers wait',
         $sent ? 'emailed' : 'silent',
         $config->interface->color ?? 'no color',
+        $strict->count . ' customers',
     ]);
 }
 

@@ -33,7 +33,7 @@ final class CustomerResourceTest extends TestCase
     public const KYC = [
         'uuid' => 'id-1', 'state' => 'VALIDATED', 'mode' => 'KYC',
         'form' => ['european_residency' => true, 'ppe' => false, 'ppp' => false, 'source_income' => 'salary', 'net_income' => '30k-50k', 'experience' => 'beginner', 'submittedAt' => 1700000000, 'score' => 12],
-        'data' => ['steps' => ['info' => ['status' => 'VALIDATED', 'submittedAt' => 1700000000], 'selfie' => ['status' => 'PENDING', 'submittedAt' => null]], 'notifications' => true, 'verificationUrl' => 'https://verify.example/abc', 'hosted' => true],
+        'data' => ['steps' => ['info' => ['status' => 'VALIDATED', 'submittedAt' => 1700000000], 'selfie' => ['status' => 'PENDING', 'submittedAt' => null, 'attempts' => 2]], 'notifications' => true, 'verificationUrl' => 'https://verify.example/abc', 'hosted' => true],
         'validatedAt' => 1700003600, 'expiresAt' => 1731539600, 'renewalNotifiedAt' => null,
     ];
 
@@ -201,6 +201,9 @@ final class CustomerResourceTest extends TestCase
         $page = $this->customer->list(offset: 0, limit: 50, includeClosed: true);
 
         self::assertSame('https://api.test/customer?offset=0&limit=50&includeClosed=true', $this->transport->last()['url']);
+        $this->transport->willAnswer(200, self::json(['count' => 0, 'items' => []]));
+        $this->session->list(strict: true);
+        self::assertSame('https://api.test/customer?strict=true', $this->transport->last()['url']);
         self::assertSame(1, $page->count);
         $customer = $page->items[0];
         self::assertSame('c-1', $customer->uuid);
@@ -237,6 +240,8 @@ final class CustomerResourceTest extends TestCase
         self::assertSame(12, $identity->form->score);
         self::assertSame('VALIDATED', $identity->data->steps['info']->status);
         self::assertNull($identity->data->steps['selfie']->submittedAt);
+        self::assertSame(2, $identity->data->steps['selfie']->attempts);
+        self::assertSame(0, $identity->data->steps['info']->attempts);
         self::assertTrue($identity->data->notifications);
         self::assertSame('https://verify.example/abc', $identity->data->verificationUrl);
         self::assertTrue($identity->data->hosted);
@@ -314,6 +319,116 @@ final class CustomerResourceTest extends TestCase
         self::assertSame('{}', $this->transport->last()['body']);
         $this->customer->update('c-1', notifications: []);   // nothing to update: nothing sent
         self::assertSame('{}', $this->transport->last()['body']);
+    }
+
+    public function testUpdateSendsTheDetailsUnderAccountWithASession(): void
+    {
+        $details = ['firstname' => 'Jean', 'lastname' => 'Valjean', 'email' => 'jean@valjean.fr', 'phoneZone' => '+33', 'phoneNumber' => 612345678, 'fin' => 'FR123'];
+        $this->transport->willAnswer(200, '[]');
+        $this->session->update('c-1', theme: 'dark', firstname: 'Jean', lastname: 'Valjean', email: 'jean@valjean.fr', phoneZone: '+33', phoneNumber: 612345678, fin: 'FR123');
+        self::assertSame('PUT', $this->transport->last()['method']);
+        self::assertSame('https://api.test/account/c-1', $this->transport->last()['url']);
+        self::assertEquals(['action' => ['theme' => 'dark'], 'account' => $details], $this->lastBody());
+
+        $this->session->update('c-1', phoneNumber: '0612345678');
+        self::assertSame(['account' => ['phoneNumber' => '0612345678']], $this->lastBody());
+        $this->session->update('c-1', firstname: str_repeat('é', 255), phoneZone: '+12345', phoneNumber: 2147483647, fin: str_repeat('x', 100));
+        self::assertEquals(['firstname' => str_repeat('é', 255), 'phoneZone' => '+12345', 'fin' => str_repeat('x', 100), 'phoneNumber' => 2147483647], $this->lastBody()['account']);
+    }
+
+    public function testAKeyGivingADetailOrABadDetailIsRefusedBeforeAnyRequest(): void
+    {
+        $session = '$client->customer->update() with $firstname, $lastname, $email, $phoneZone, $phoneNumber or $fin needs a session: give a login and a password, or a token, in the configuration';
+        $keyed = [
+            fn () => $this->customer->update('c-1', theme: 'dark', firstname: 'Jean'),
+            fn () => $this->customer->update('c-1', lastname: 'V'),
+            fn () => $this->customer->update('c-1', email: 'a@b.c'),
+            fn () => $this->customer->update('c-1', phoneZone: '+33'),
+            fn () => $this->customer->update('c-1', phoneNumber: 6),
+            fn () => $this->customer->update('c-1', fin: 'F'),
+        ];
+        foreach ($keyed as $call) {
+            $this->assertRefused($call, $session);
+        }
+        $text = static fn (string $name, int $max): string => $name . ' must be a non-empty string of at most ' . $max . ' characters';
+        $phone = 'phoneNumber must be a whole number from 0 to 2147483647, or the string of its digits';
+        foreach ([$this->customer, $this->session] as $customer) {
+            $cases = [
+                [fn () => $customer->update('c-1', firstname: ''), $text('firstname', 255)],
+                [fn () => $customer->update('c-1', firstname: " \u{00A0}"), $text('firstname', 255)],
+                [fn () => $customer->update('c-1', firstname: str_repeat('x', 256)), $text('firstname', 255)],
+                [fn () => $customer->update('c-1', lastname: str_repeat('é', 256)), $text('lastname', 255)],
+                [fn () => $customer->update('c-1', email: str_repeat('a', 513)), $text('email', 512)],
+                [fn () => $customer->update('c-1', phoneZone: '+123456'), $text('phoneZone', 6)],
+                [fn () => $customer->update('c-1', fin: str_repeat('x', 101)), $text('fin', 100)],
+            ];
+            foreach (['06 12 34', '+33612', '', '6.1', '2147483648', '1e3'] as $value) {
+                $cases[] = [fn () => $customer->update('c-1', phoneNumber: $value), $phone];
+            }
+            foreach ([-1, 2147483648] as $value) {
+                $cases[] = [fn () => $customer->update('c-1', phoneNumber: $value), $phone];
+            }
+            foreach ($cases as [$call, $message]) {
+                $this->assertRefused($call, $message);
+            }
+        }
+        self::assertSame([], $this->transport->requests);
+    }
+
+    public function testRemoveDeletesTheAccountWithASession(): void
+    {
+        $this->transport->willAnswer(200, '[]');
+        $this->session->remove('c-1');
+        self::assertSame('DELETE', $this->transport->last()['method']);
+        self::assertSame('https://api.test/account/c-1', $this->transport->last()['url']);
+        $this->session->remove(new Created('c-1'), rebalanceTo: 'man-1');
+        self::assertSame(['rebalanceTo' => 'man-1'], $this->lastBody());
+        $count = count($this->transport->requests);
+
+        $this->assertRefused(fn () => $this->customer->remove('c-1'), '$client->customer->remove() needs a session: give a login and a password, or a token, in the configuration');
+        foreach (['', '  '] as $rebalanceTo) {
+            $this->assertRefused(fn () => $this->session->remove('c-1', rebalanceTo: $rebalanceTo), 'rebalanceTo must be a non-empty string');
+        }
+        foreach (['', '..', new Created('')] as $bad) {
+            try {
+                $this->session->remove($bad);
+                self::fail('expected an InvalidArgumentException');
+            } catch (InvalidArgumentException) {
+            }
+        }
+        self::assertCount($count, $this->transport->requests);
+    }
+
+    public function testUpdateAndRemoveErrorsBecomeBitgenExceptions(): void
+    {
+        $cases = [
+            [409, 'email_already_used', fn () => $this->session->update('c-1', email: 'a@b.c')],
+            [400, 'invalid_fin', fn () => $this->session->update('c-1', fin: 'F')],
+            [403, 'platform_admin_required', fn () => $this->session->remove('c-1')],
+            [412, 'unable_to_delete_has_balance', fn () => $this->session->remove('c-1')],
+            [412, 'rebalance_target_insufficient_role', fn () => $this->session->remove('c-1', rebalanceTo: 'm')],
+            [422, 'invalid_strict', fn () => $this->session->list(strict: true)],
+        ];
+        foreach ($cases as [$status, $code, $call]) {
+            $this->transport->willAnswer($status, self::json(['error' => true, 'message' => $code, 'code' => $status]));
+            try {
+                $call();
+                self::fail('expected a BitgenException');
+            } catch (BitgenException $e) {
+                self::assertSame($status, $e->status);
+                self::assertSame($code, $e->errorCode);
+            }
+        }
+    }
+
+    private function assertRefused(callable $call, string $message): void
+    {
+        try {
+            $call();
+            self::fail('expected an InvalidArgumentException: ' . $message);
+        } catch (InvalidArgumentException $e) {
+            self::assertSame($message, $e->getMessage());
+        }
     }
 
     public function testApiErrorsBecomeBitgenExceptions(): void

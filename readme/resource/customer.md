@@ -1,8 +1,8 @@
 # Customers
 
-A customer is an end user of your organization on the BITGEN platform: a person (KYC) or a business (KYB) with a login, an identity file, settings and — once activated and verified — an EUR account, custody wallets, orders and staking positions. `$client->customer` creates customers, lists them, reads or updates an account and lists its links; with a session, the compliance of your organization freezes an account, unfreezes it and writes its address. It is about the end users of your organization: the **bots** it runs for its own account are left out of `list()`, and are listed by [`$client->bot`](bot.md).
+A customer is an end user of your organization on the BITGEN platform: a person (KYC) or a business (KYB) with a login, an identity file, settings and — once activated and verified — an EUR account, custody wallets, orders and staking positions. `$client->customer` creates customers, lists them, reads or updates an account and lists its links; with a session, the compliance of your organization freezes an account, unfreezes it, writes its address and changes its details, and BITGEN's administrators remove it. It is about the end users of your organization: the **bots** it runs for its own account are left out of `list()`, and are listed by [`$client->bot`](bot.md).
 
-Examples use `$client`, a configured `BitgenClient` ([Configuration](../configuration.md)) — built with a session for `freeze`, `unfreeze` and `address` —, and `$customer`, the `Created` returned by `create()`. A customer is designated by a `UserRef`: their uuid, or a model carrying it — `Created`, `Customer`, `Account`… ([User references](../concepts.md#user-references)).
+Examples use `$client`, a configured `BitgenClient` ([Configuration](../configuration.md)) — built with a session for `freeze`, `unfreeze`, `address`, `remove`, and for `update` when it changes the details —, and `$customer`, the `Created` returned by `create()`. A customer is designated by a `UserRef`: their uuid, or a model carrying it — `Created`, `Customer`, `Account`… ([User references](../concepts.md#user-references)).
 
 ![Activation and identity: from the creation of a customer to the financial resources](../media/activation.svg)
 
@@ -13,11 +13,12 @@ Examples use `$client`, a configured `BitgenClient` ([Configuration](../configur
 | `create(...)` | Creates a customer — or, with a role, a collaborator — in your organization, and sends them the activation email | `Created` |
 | `list(...)` | Lists the customers of your organization | `Page<Customer>` |
 | `get($user)` | Reads one account: identity files, details, settings | `Account` |
-| `update($user, ...)` | Updates the settings a key may write: theme, locale, notifications | `void` |
+| `update($user, ...)` | Updates an account: its settings — and, with a session, its details: names, email, phone, tax number | `void` |
 | `freeze($user)` | Freezes an account — a session of the compliance | `void` |
 | `unfreeze($user)` | Unfreezes it: `ENABLED` again | `void` |
 | `address($user, ...)` | Writes the postal address of an account — a session of the compliance | `void` |
 | `collaborations($user, $includeRevoked)` | The links of an account to organizations | `Page<Collaboration>` |
+| `remove($user, $rebalanceTo)` | Removes an account from your organization, or closes it — BITGEN's administrators, with a session | `void` |
 
 Models of this resource, under `Bitgen\Sdk\Model`: `Created`, `Customer`, `CustomerAccount`, `AccountAddress`, `CustomerClient`, `CustomerAction`, `CustomerSetup`, `CustomerCollaborations`, `CollaboratorLink`, `ManagerLink`, `CustomerAlert`, `CustomerBusiness`, `Account`, `AccountNotifications`, `Identity` (`KycIdentity`, `KybIdentity`), `KycIdentityForm`, `KybIdentityForm`, `IdentityData`, `IdentityStep`, `Collaboration` — and the constant classes `CustomerState`, `IdentityState`, `IdentityMode`, `Locale`, `OrganizationCategory`.
 
@@ -97,16 +98,17 @@ Returns a `Created`: the `uuid` of the customer — pass it as is to the other r
 ## List
 
 ```
-$client->customer->list(?int $offset = null, ?int $limit = null, ?bool $includeClosed = null, ?string $manager = null): Page<Customer>
+$client->customer->list(?int $offset = null, ?int $limit = null, ?bool $includeClosed = null, ?string $manager = null, ?bool $strict = null): Page<Customer>
 ```
 
-With an API key, the list answers the customers of the organization of the `scope`. With a session, it answers the customers of every organization the user collaborates in ([Sign in](auth.md)).
+With an API key, the list answers the customers of the organization of the `scope`. With a session, it answers the customers of every organization the user collaborates in ([Sign in](auth.md)) — `strict` bounds it to the organization of the `scope`.
 
 | Argument | Type | Description |
 |---|---|---|
 | `offset`, `limit` | `?int` | [Pagination](../concepts.md#pagination) |
 | `includeClosed` | `?bool` | Also returns the `CLOSED` customers — default `false` ([Query booleans](../concepts.md#query-booleans)) |
 | `manager` | `?string` | Only the customers whose direct manager is this collaborator (uuid) |
+| `strict` | `?bool` | With a session, only the customers of the organization of the `scope` — default `false`. A key is always bounded to its organization |
 
 ```php
 <?php
@@ -176,7 +178,7 @@ An unknown customer answers `404 unknown_user`.
 | `state` | `IdentityState::CREATED`, `IN_PROGRESS`, `WAIT`, `PENDING`, `VALIDATED`, `REJECTED`, `FROZEN`, `EXPIRED` or `CLOSED` — a string; the `IdentityState` constants name the known values |
 | `mode` | `IdentityMode::KYC` or `IdentityMode::KYB` — a string |
 | `form` | On a `KycIdentity`, a `KycIdentityForm` — the answers of the KYC questionnaire: `european_residency` (boolean), `ppe` (politically exposed person, boolean), `ppp` (relative of a politically exposed person, boolean), `source_income`, `net_income`, `experience` (crypto experience); plus `score` (internal scoring) and `submittedAt`. On a `KybIdentity`, a `KybIdentityForm`: `activity` (business activity), `score`, `submittedAt` |
-| `data->steps` | One `IdentityStep` per step, `status` and `submittedAt` — KYC: `info`, `selfie`, `identity`, `residency`; KYB: `info`, `kbis`, `status`, `domiciliation`, `rbe`. `selected`: `passport` or `id` on the step `identity`, `null` elsewhere. `history`: the decisions taken on the step, oldest first — `IdentityReview`: `action` (`validate`, `reject` or `request`), `reason` (or `null`), `at`, `by` (the uuid of the person who decided, or the name of the identity provider for an automatic check); `[]` until the first one |
+| `data->steps` | One `IdentityStep` per step, `status` and `submittedAt` — KYC: `info`, `selfie`, `identity`, `residency`; KYB: `info`, `kbis`, `status`, `domiciliation`, `rbe`. `selected`: `passport` or `id` on the step `identity`, `null` elsewhere. `history`: the decisions taken on the step, oldest first — `IdentityReview`: `action` (`validate`, `reject` or `request`), `reason` (or `null`), `at`, `by` (the uuid of the person who decided, or the name of the identity provider for an automatic check); `[]` until the first one. `attempts`: how many times the identity provider refused the step on its own, `0` until the first refusal — at the third, the step is rejected and goes to a person; the count starts again when the file is renewed |
 | `data->verificationUrl` | URL of the identity verification when the provider hosts it, `null` otherwise |
 | `data->hosted` | Whether the verification is hosted by the provider (`null` when the API does not say) |
 | `data->notifications` | Internal flag |
@@ -203,16 +205,23 @@ if ($identity instanceof KycIdentity) {
 ## Update
 
 ```
-$client->customer->update(UserRef $user, ?string $theme = null, ?string $locale = null, ?array $notifications = null): void
+$client->customer->update(UserRef $user, ?string $theme = null, ?string $locale = null, ?array $notifications = null, ?string $firstname = null, ?string $lastname = null, ?string $email = null, ?string $phoneZone = null, int|string|null $phoneNumber = null, ?string $fin = null): void
 ```
 
-`$user` is the customer, by uuid or by model.
+`$user` is the account, by uuid or by model. Each argument is optional: an argument left to `null` is not sent, and the value keeps its own.
 
 | Argument | Type | Description |
 |---|---|---|
 | `theme` | `?string` | Theme of the BITGEN web application (`light` by default) |
 | `locale` | `?string` | Language of the web application and of the emails: `Locale::FR` or `Locale::EN` — anything else is refused before any request |
 | `notifications` | `?array` | Email preferences, `['login' => bool, 'newsletter' => bool]` — `login` (login-related emails), `newsletter` (BITGEN newsletter) |
+| `firstname`, `lastname` | `?string` | The names — 255 characters max |
+| `email` | `?string` | Changes the email, and the login with it — 512 characters max |
+| `phoneZone` | `?string` | The country calling code, such as `+33` — 6 characters max |
+| `phoneNumber` | `int\|string\|null` | The number without its zone nor its leading zero, such as `612345678`: a whole number up to `2147483647`, or the string of its digits |
+| `fin` | `?string` | Tax identification number — 100 characters max |
+
+An API key writes the settings: `theme`, `locale`, `notifications`. **The details — names, email, phone, tax number — need a session**, and a key giving one is refused before any request. With a session, the person may change their own `email` and `fin`, and the compliance of your organization every detail of its customers; for anybody else, the API writes none of them and still answers. A detail cannot be emptied: an empty value is refused before any request.
 
 ```php
 <?php
@@ -220,9 +229,12 @@ $client->customer->update(UserRef $user, ?string $theme = null, ?string $locale 
 use Bitgen\Sdk\Model\Locale;
 
 $client->customer->update($customer, locale: Locale::EN, notifications: ['login' => true, 'newsletter' => false]);
+
+// with a session of the compliance
+$client->customer->update($customer, lastname: 'Valjean', phoneZone: '+33', phoneNumber: 612345678);
 ```
 
-These are the only settings an API key may write — the account details, the identity state and the address are not — and the SDK sends nothing else: an argument left to `null` is not sent. The API answers with an empty body.
+An email another account already holds answers `409 email_already_used`, and a `fin` longer than 100 characters `400 invalid_fin` — both once the settings given with them are written: send a new email on its own to know what was kept. The API answers with an empty body.
 
 ## Freeze
 
@@ -299,31 +311,69 @@ $links = $client->customer->collaborations($customer);
 echo $links->items[0]->organization->name, PHP_EOL;   // ACME
 ```
 
+## Remove
+
+```
+$client->customer->remove(UserRef $user, ?string $rebalanceTo = null): void
+```
+
+`$user` is the account, by uuid, email or model. **Kept for BITGEN's administrators, with a session**: anybody else gets `403 platform_admin_required`, and a key is refused before any request.
+
+| Argument | Type | Description |
+|---|---|---|
+| `rebalanceTo` | `?string` | The uuid of the account that takes over the people this one was responsible for |
+
+A person who also belongs to other organizations only loses their link to yours. Otherwise the account is closed, with its sessions and all its links — and it is closed only once nothing is left on it: an EUR balance, crypto, a staking position, an order, an open transaction or a movement in progress — and, for a bot, a strategy of the automated trading module not closed yet or a module it still serves — each answer their own `412` ([Errors](#errors)). The owner of your organization is never removed (`412 unable_to_delete_owner`), and a person responsible for others needs `rebalanceTo` (`412 unable_to_delete_has_managed_collaborations`).
+
+```php
+<?php
+
+$client->customer->remove($customer);
+```
+
+The API answers with an empty body.
+
 ## Errors
 
 In addition to the [common errors](../errors.md#common-errors):
 
 | Status | `errorCode` | Meaning |
 |---|---|---|
-| `400` | `invalid_fin` | `fin` (tax identification number) is longer than 100 characters, or not a scalar |
+| `400` | `invalid_fin` | `fin` of `create` or `update` (tax identification number) is longer than 100 characters, or not a scalar |
 | `400` | `required_index_missing::address` | `address`: the account has none yet, and `address` is missing |
 | `403` | `manager_not_in_scope` | `create`, with an API key: the manager is not an active collaborator of your organization |
 | `403` | `forbidden_role_above_editor` | `create`, with a session: the role is above the one of the person signed in |
+| `403` | `insufficient_role` | `list`, with a session and without `strict`: the person may read the customers of no organization |
+| `403` | `platform_admin_required` | `remove`: kept for BITGEN's administrators |
 | `403` | `cannot_target_self` | `freeze`, `unfreeze`: the account is the caller's own |
-| `403` | `forbidden_role` | `collaborations`, `address`, with a session: the person holds no role above this customer in your organization |
-| `403` | `identity_not_verified` | `collaborations`, `address`, with a session: the identity file of the person is not validated, and your organization asks for it |
+| `403` | `forbidden_role` | `get`, `update`, `collaborations`, `address`, with a session: the person holds no role above this customer in your organization |
+| `403` | `identity_not_verified` | `get`, `update`, `collaborations`, `address`, with a session: the identity file of the person is not validated, and your organization asks for it |
 | `403` | `forbidden_account_freeze` | `freeze`: the caller is not the compliance of the customer |
 | `403` | `forbidden_account_unfreeze` | `unfreeze`: the caller is not the compliance of the customer |
 | `403` | `not_compliance` | `address`: the caller is not the compliance of the customer |
-| `404` | `unknown_user` | Unknown customer, or one outside your organization (`get`, `freeze`…) — `freeze` and `unfreeze` take the uuid only; or unknown `manager` (`list`) |
+| `404` | `unknown_user` | Unknown customer, or one outside your organization (`get`, `freeze`…) — `freeze` and `unfreeze` take the uuid only; or unknown `manager` (`list`) or `rebalanceTo` (`remove`) |
 | `404` | `unknown_address` | `address`: that address does not belong to the account |
 | `409` | `user_already_assigned` | The person is already a **customer** of another organization. Being an employee elsewhere does not block anything: only the customer role is exclusive |
 | `409` | `account_unavailable` | The email belongs to an account still being created (less than 14 days ago) |
 | `409` | `collaboration_exists` | `create`: the email belongs to a person already linked to your organization |
+| `409` | `email_already_used` | `update`: another account holds that email |
 | `412` | `user_not_attachable` | The email belongs to an active account without a validated KYC |
+| `412` | `unable_to_delete_owner` | `remove`: the account owns your organization |
+| `412` | `unable_to_delete_has_managed_collaborations` | `remove`: the account is responsible for people, and `rebalanceTo` was not given |
+| `412` | `rebalance_target_insufficient_role` | `remove`: whoever takes over does not hold enough |
+| `412` | `unable_to_delete_has_balance` | `remove`: its EUR account is not empty |
+| `412` | `unable_to_delete_has_pending_movement` | `remove`: a bank movement is in progress |
+| `412` | `unable_to_delete_has_crypto` | `remove`: one of its custody wallets is not empty |
+| `412` | `unable_to_delete_has_custody_movement` | `remove`: a custody movement is in progress |
+| `412` | `unable_to_delete_has_staking` | `remove`: a staking position is open |
+| `412` | `unable_to_delete_has_trading_order` | `remove`: an order is in progress |
+| `412` | `unable_to_delete_has_open_transaction` | `remove`: a transaction of the account is still open |
+| `412` | `unable_to_delete_has_strategy` | `remove`: the account is a bot, and one of its strategies of the automated trading module is not `CLOSED` yet |
+| `412` | `unable_to_delete_assigned_bot` | `remove`: the account is a bot that still serves a module |
 | `417` | `missing_address_identifier` | `address`: `address` alone on an account that has an address already, or none of `address`, `uuid` and `main` |
 | `422` | `invalid_include_closed` | `includeClosed` is not a boolean value |
 | `422` | `invalid_include_revoked` | `includeRevoked` is neither `true` nor `false` |
+| `422` | `invalid_strict` | `strict` is neither `true` nor `false` |
 | `423` | `collaboration_lock_unavailable` | `create`: another call is writing the links of this person — send it again |
 | `426` | `subscription_required` | `create`: your organization has no active subscription |
 | `426` | `quota_feature_missing` | `create`: the plan of your organization carries no customer quota |

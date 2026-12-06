@@ -306,7 +306,7 @@ final class IdentityResourceTest extends TestCase
                 'not an object',
             ],
         ]);
-        // field for field and in order, written by hand — `attempts` and `extra` must not appear
+        // field for field and in order, written by hand — `extra` must not appear
         self::assertSame([
             'status' => 'IN_PROGRESS',
             'submittedAt' => 1796154520,
@@ -315,11 +315,12 @@ final class IdentityResourceTest extends TestCase
                 ['action' => 'reject', 'reason' => 'blurred', 'at' => 1796154521, 'by' => self::OFFICER],
                 ['action' => 'request', 'reason' => 'send it again', 'at' => 1796154522, 'by' => self::OFFICER],
             ],
+            'attempts' => 2,
         ], self::shapeOf($step));
 
         // a step never reviewed: no choice, no decision
         self::assertSame(
-            ['status' => 'CREATED', 'submittedAt' => null, 'selected' => null, 'history' => []],
+            ['status' => 'CREATED', 'submittedAt' => null, 'selected' => null, 'history' => [], 'attempts' => 0],
             self::shapeOf(IdentityStep::fromArray(['status' => 'CREATED', 'submittedAt' => null])),
         );
         self::assertSame(
@@ -330,10 +331,12 @@ final class IdentityResourceTest extends TestCase
 
     public function testAStepBuiltAsBeforeStillWorks(): void
     {
-        // the two fields added come last, with a default: an integrator who builds a step keeps working
+        // the fields added come last, with a default: an integrator who builds a step keeps working
         $step = new IdentityStep('PENDING', 1796154520);
         self::assertNull($step->selected);
         self::assertSame([], $step->history);
+        self::assertSame(0, $step->attempts);
+        self::assertSame(3, (new IdentityStep('REJECTED', null, null, [], 3))->attempts);
     }
 
     public function testEveryPublicMethodIsCovered(): void

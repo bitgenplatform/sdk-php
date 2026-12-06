@@ -30,6 +30,7 @@ use Bitgen\Sdk\Resource\ExtensionResource;
 use Bitgen\Sdk\Resource\IdentityResource;
 use Bitgen\Sdk\Resource\InvitationResource;
 use Bitgen\Sdk\Resource\OrganizationResource;
+use Bitgen\Sdk\Resource\RuleResource;
 use Bitgen\Sdk\Resource\SearchResource;
 use Bitgen\Sdk\Resource\StakingResource;
 use Bitgen\Sdk\Resource\TradingResource;
@@ -105,6 +106,9 @@ class BitgenClient
     /** The hubs of the signed-in person: their members, their organizations, their subscription */
     public readonly HubResource $hub;
 
+    /** The compliance rules of the organization: the knowledge its analysis reads, and the import of PDFs */
+    public readonly RuleResource $rule;
+
     private readonly HttpClient $http;
 
     /**
@@ -176,6 +180,7 @@ class BitgenClient
         $this->invoice = new InvoiceResource($http);
         $this->alert = new AlertResource($http);
         $this->hub = new HubResource($http);
+        $this->rule = new RuleResource($http);
         $this->http = $http;
     }
 

@@ -55,7 +55,7 @@ final class EnumTest extends TestCase
                 $classes[] = $class;
             }
         }
-        self::assertCount(61, $classes);   // Env, Asset + the 59 value classes of src/Model/ (mirror of the JS constants)
+        self::assertCount(62, $classes);   // Env, Asset + the 60 value classes of src/Model/ (mirror of the JS constants)
         foreach ($classes as $class) {
             $reflection = new \ReflectionClass($class);
             self::assertTrue($reflection->isFinal(), $class);

@@ -181,6 +181,22 @@ try {
     check('the refusal names alert.report', str_contains($e->getMessage(), 'alert->report() needs a session'), $e->getMessage());
 }
 
+// rule: listed, read, created, changed and imported with a key; an update with no field is refused before any request
+$rules = $keyed->rule->list(state: \Bitgen\Sdk\Model\RuleState::ENABLED, limit: 50);
+check('rule.list maps the rule', $rules->count === 1 && $rules->items[0]->weight === 200 && $rules->items[0]->kindAffinity === ['KYC', 'KYB'], (string) $rules->count);
+check('rule.get reads a rule by model', $keyed->rule->get($rules->items[0])->organization?->name === 'ACME');
+$rule = $keyed->rule->create('High-risk countries', 'Refuse a customer of a jurisdiction the FATF calls to act against.', weight: 200, kindAffinity: ['KYC'], pinned: true);
+check('rule.create answers the uuid', $rule->uuid === 'RULE_UUID', $rule->uuid);
+$keyed->rule->update($rule, state: \Bitgen\Sdk\Model\RuleState::DISABLED);
+$import = $keyed->rule->import(['BASE64_OF_THE_PDF', new \Bitgen\Sdk\Model\RuleImportFile('aml-policy.pdf', 'data:application/pdf;base64,BASE64_OF_THE_PDF')]);
+check('rule.import maps the answer', $import->status === 'queued' && $import->count === 2 && $import->jobs[1] === 'SECOND_JOB_UUID');
+try {
+    $keyed->rule->update('RULE_UUID');
+    check('an update with no field is refused', false);
+} catch (InvalidArgumentException $e) {
+    check('the refusal names the fields', str_contains($e->getMessage(), 'update needs at least one of'), $e->getMessage());
+}
+
 // customer: frozen, unfrozen and its address written with a session; its links read with a key
 $signed->customer->freeze('CUSTOMER_UUID');
 $signed->customer->unfreeze('CUSTOMER_UUID');
@@ -263,7 +279,7 @@ try {
 }
 
 printf(
-    "package smoke OK (account, customer, organization, collaborator, invitation, search, applications, identity, dashboard, apikeys, invoice, alert, hub, transaction, custody) — bitgen/sdk %s from %s%s",
+    "package smoke OK (account, customer, organization, collaborator, invitation, search, applications, identity, dashboard, apikeys, invoice, alert, hub, rule, transaction, custody) — bitgen/sdk %s from %s%s",
     Version::VERSION,
     dirname($origin, 3),
     PHP_EOL

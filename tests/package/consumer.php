@@ -236,6 +236,21 @@ function actsOnTheAlerts(): ?string
     return $context->last_event_at;
 }
 
+function governsTheRules(): string
+{
+    $page = keyed()->rule->list(state: \Bitgen\Sdk\Model\RuleState::ENABLED, pinned: true, offset: 0, limit: 50);
+    $rule = $page->items[0] ?? null;
+    if ($rule === null) {
+        return '';
+    }
+    $created = keyed()->rule->create($rule->label, $rule->content, weight: $rule->weight, kindAffinity: $rule->kindAffinity, state: \Bitgen\Sdk\Model\RuleState::DISABLED, pinned: false);
+    keyed()->rule->update($created, pinned: true);
+    $hub = $rule->organization?->hub->name ?? 'no hub';
+    $import = keyed()->rule->import(['BASE64_OF_THE_PDF', new \Bitgen\Sdk\Model\RuleImportFile('policy.pdf', 'BASE64_OF_THE_PDF')]);
+
+    return keyed()->rule->get($created)->state . ' ' . $hub . ' ' . $import->count . ' ' . implode(',', $import->jobs);
+}
+
 function governsTheCustomers(Created $customer): string
 {
     signedIn()->customer->freeze($customer);

@@ -531,6 +531,30 @@ if ($method === 'POST' && $segments === ['customer']) {
 } elseif ($method === 'PATCH' && $segments[0] === 'alert' && in_array(count($segments), [2, 3], true)) {
     // an action of the compliance, or the reference of a declaration
     $answer(200, []);
+} elseif ($segments[0] === 'intelligence' && ($segments[1] ?? '') === 'rule') {
+    // the compliance rules of the organization: the rule of the documentation, its creation, a change, an import
+    $ruleDoc = [
+        'uuid' => 'RULE_UUID', 'updatedAt' => 1701010800, 'createdAt' => 1701007200, 'state' => 'ENABLED',
+        'organization' => ['uuid' => 'YOUR_ORGANIZATION_SCOPE', 'hub' => null, 'name' => 'ACME'], 'hub' => null,
+        'label' => 'High-risk countries', 'content' => 'Refuse to enter into a relationship with a customer resident in a jurisdiction the FATF calls to act against.',
+        'weight' => 200, 'pinned' => true, 'kindAffinity' => ['KYC', 'KYB'],
+    ];
+    $rest = array_slice($segments, 2);
+    if ($method === 'GET' && $rest === []) {
+        $answer(200, ['count' => 1, 'items' => [$ruleDoc]]);
+    } elseif ($method === 'POST' && $rest === []) {
+        $answer(201, ['uuid' => 'RULE_UUID']);
+    } elseif ($method === 'POST' && $rest === ['bulk']) {
+        $answer(201, ['status' => 'queued', 'count' => 2, 'jobs' => ['FIRST_JOB_UUID', 'SECOND_JOB_UUID']]);
+    } elseif (count($rest) === 1 && $rest[0] !== 'RULE_UUID') {
+        $error(404, 'unknown_rule');
+    } elseif ($method === 'GET' && count($rest) === 1) {
+        $answer(200, $ruleDoc);
+    } elseif ($method === 'PUT' && count($rest) === 1) {
+        $answer(200, []);
+    } else {
+        $error(404, 'unknown_route');
+    }
 } elseif ($segments[0] === 'hub' || array_slice($segments, 0, 2) === ['subscription', 'hub']) {
     // the hubs of the person: a hub, its members, its organizations, its subscription — the canonical ACME Group
     $hubDoc = ['uuid' => 'HUB_UUID', 'state' => 'ENABLED', 'name' => 'ACME Group', 'options' => []];

@@ -1,4 +1,4 @@
-# bitgen/sdk — v1.2.5
+# bitgen/sdk — v1.2.6
 
 Official PHP SDK for the BITGEN API v4 — server-side, PHP 8.2+, no dependency beyond `ext-curl` and `ext-json`.
 Install it with `composer require bitgen/sdk`.
@@ -48,6 +48,7 @@ Resources, in the order of an integration:
 - [Invoices](readme/resource/invoice.md) — `$client->invoice`
 - [Compliance alerts](readme/resource/alert.md) — `$client->alert`
 - [Hubs](readme/resource/hub.md) — `$client->hub`
+- [Compliance rules](readme/resource/rule.md) — `$client->rule`
 
 ## License
 

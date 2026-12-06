@@ -26,6 +26,7 @@ use Bitgen\Sdk\Support\Amount;
 use Bitgen\Sdk\Support\AssetId;
 use Bitgen\Sdk\Support\Enum;
 use Bitgen\Sdk\Support\Path;
+use Bitgen\Sdk\Support\Text;
 use Bitgen\Sdk\Support\UserId;
 use InvalidArgumentException;
 
@@ -154,21 +155,26 @@ class StakingResource
     }
 
     /**
-     * The staking operations of a customer
+     * The staking operations of a customer — with `$movement`, those of one position only
      *
-     * @param UserRef $user
+     * @param UserRef                     $user
+     * @param string|StakingMovement|null $movement only the operations of this position: the uuid `stake()` answers, or a `StakingMovement` — its `reward` and `claim` entries included; a movement the API does not know, or not of this customer, answers an empty page
      *
      * @return Page<StakingOperation>
      *
      * @throws BitgenException          the API answered an error, or no HTTP answer was received
      * @throws InvalidArgumentException an argument is invalid — nothing was sent
      */
-    public function operations(string|Created|Customer|Account|UserSummary|OrderUser $user, ?int $offset = null, ?int $limit = null): Page
-    {
-        return Page::fromArray(
-            Cast::answer($this->http->get('/staking/' . self::user($user) . '/operations', ['offset' => $offset, 'limit' => $limit])),
-            StakingOperation::fromArray(...),
-        );
+    public function operations(
+        string|Created|Customer|Account|UserSummary|OrderUser $user,
+        ?int $offset = null,
+        ?int $limit = null,
+        string|StakingMovement|null $movement = null,
+    ): Page {
+        $path = '/staking/' . self::user($user) . '/operations';
+        $query = ['offset' => $offset, 'limit' => $limit, 'movement' => $movement === null ? null : self::movement($movement)];
+
+        return Page::fromArray(Cast::answer($this->http->get($path, $query)), StakingOperation::fromArray(...));
     }
 
     /**
@@ -216,6 +222,21 @@ class StakingResource
     private static function amountBody(string|int|float|null $amount): array
     {
         return $amount === null ? [] : ['amount' => Amount::normalize($amount)];
+    }
+
+    /**
+     * The uuid of a movement sent in a query: a blank one would make the API drop the filter
+     *
+     * @throws InvalidArgumentException
+     */
+    private static function movement(string|StakingMovement $movement): string
+    {
+        $uuid = $movement instanceof StakingMovement ? $movement->uuid : $movement;
+        if (Text::isBlank($uuid)) {
+            throw new InvalidArgumentException('movement must be a non-empty string');
+        }
+
+        return $uuid;
     }
 
     private static function position(string|StakingPosition $position): string

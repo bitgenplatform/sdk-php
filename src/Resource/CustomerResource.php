@@ -25,7 +25,7 @@ use InvalidArgumentException;
 
 /**
  * `/customer`, `/account` — the customers of the organization (`$client->customer`). Freezing an account and
- * writing its address are the compliance's, with a session; removing one is kept for BITGEN's administrators.
+ * writing its address are the compliance's, with a session.
  *
  * @phpstan-import-type UserRef from UserId
  */
@@ -263,26 +263,6 @@ class CustomerResource
             Cast::answer($this->http->get('/account/' . Path::segment(UserId::resolve($user), 'user') . '/collaborations', ['includeRevoked' => $includeRevoked])),
             Collaboration::fromArray(...),
         );
-    }
-
-    /**
-     * Removes an account, by uuid — kept for BITGEN's administrators, with a session. A person who also belongs to
-     * other organizations only loses their link to this one; otherwise the account is closed.
-     *
-     * @param UserRef     $user
-     * @param string|null $rebalanceTo the uuid of the account that takes over the people this one was responsible for
-     *
-     * @throws BitgenException          the API answered an error, or no HTTP answer was received
-     * @throws InvalidArgumentException an argument is invalid, or the client carries an API key — nothing was sent
-     */
-    public function remove(string|Created|Customer|Account|UserSummary|OrderUser $user, ?string $rebalanceTo = null): void
-    {
-        $this->http->requireSession('$client->customer->remove()');
-        $path = '/account/' . Path::segment(UserId::resolve($user), 'user');
-        if ($rebalanceTo !== null && Text::isBlank($rebalanceTo)) {
-            throw new InvalidArgumentException('rebalanceTo must be a non-empty string');
-        }
-        $this->http->delete($path, self::compact(['rebalanceTo' => $rebalanceTo]));
     }
 
     /**

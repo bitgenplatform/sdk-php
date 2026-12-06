@@ -375,38 +375,11 @@ final class CustomerResourceTest extends TestCase
         self::assertSame([], $this->transport->requests);
     }
 
-    public function testRemoveDeletesTheAccountWithASession(): void
-    {
-        $this->transport->willAnswer(200, '[]');
-        $this->session->remove('c-1');
-        self::assertSame('DELETE', $this->transport->last()['method']);
-        self::assertSame('https://api.test/account/c-1', $this->transport->last()['url']);
-        $this->session->remove(new Created('c-1'), rebalanceTo: 'man-1');
-        self::assertSame(['rebalanceTo' => 'man-1'], $this->lastBody());
-        $count = count($this->transport->requests);
-
-        $this->assertRefused(fn () => $this->customer->remove('c-1'), '$client->customer->remove() needs a session: give a login and a password, or a token, in the configuration');
-        foreach (['', '  '] as $rebalanceTo) {
-            $this->assertRefused(fn () => $this->session->remove('c-1', rebalanceTo: $rebalanceTo), 'rebalanceTo must be a non-empty string');
-        }
-        foreach (['', '..', new Created('')] as $bad) {
-            try {
-                $this->session->remove($bad);
-                self::fail('expected an InvalidArgumentException');
-            } catch (InvalidArgumentException) {
-            }
-        }
-        self::assertCount($count, $this->transport->requests);
-    }
-
-    public function testUpdateAndRemoveErrorsBecomeBitgenExceptions(): void
+    public function testUpdateAndListErrorsBecomeBitgenExceptions(): void
     {
         $cases = [
             [409, 'email_already_used', fn () => $this->session->update('c-1', email: 'a@b.c')],
             [400, 'invalid_fin', fn () => $this->session->update('c-1', fin: 'F')],
-            [403, 'platform_admin_required', fn () => $this->session->remove('c-1')],
-            [412, 'unable_to_delete_has_balance', fn () => $this->session->remove('c-1')],
-            [412, 'rebalance_target_insufficient_role', fn () => $this->session->remove('c-1', rebalanceTo: 'm')],
             [422, 'invalid_strict', fn () => $this->session->list(strict: true)],
         ];
         foreach ($cases as [$status, $code, $call]) {

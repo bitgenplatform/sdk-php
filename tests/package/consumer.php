@@ -244,7 +244,6 @@ function governsTheCustomers(Created $customer): string
     signedIn()->customer->update($customer, lastname: 'Valjean', phoneZone: '+33', phoneNumber: '0612345678', fin: 'FR123');
     signedIn()->customer->update($customer, phoneNumber: 612345678);
     $strict = signedIn()->customer->list(strict: true);
-    signedIn()->customer->remove($customer, rebalanceTo: 'MANAGER_UUID');
     $links = keyed()->customer->collaborations($customer, includeRevoked: true);
     $config = signedIn()->organization->config();
     signedIn()->organization->configure(['global' => ['users_notifications' => [CustomerNotification::BANK_CREDITED => true]]]);

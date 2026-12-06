@@ -22,7 +22,7 @@ final readonly class StakingOperation
         public float $price,
         /** EUR value */
         public float $value,
-        /** `created`, `pending`, `validated`, `failed`, `reward`, `claimed`, `unstake`, `closed` — other values may appear */
+        /** `validated`, `failed`, `canceled`, `reward`, `claim` or `closed` — other values may appear */
         public string $event,
         /** The connector name */
         public string $provider,

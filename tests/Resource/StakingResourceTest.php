@@ -8,6 +8,7 @@ use Bitgen\Sdk\Asset;
 use Bitgen\Sdk\Exception\BitgenException;
 use Bitgen\Sdk\Http\HttpClient;
 use Bitgen\Sdk\Model\Created;
+use Bitgen\Sdk\Model\StakingMovement;
 use Bitgen\Sdk\Model\StakingMovementKind;
 use Bitgen\Sdk\Model\StakingMovementState;
 use Bitgen\Sdk\Model\StakingPositionState;
@@ -187,11 +188,27 @@ final class StakingResourceTest extends TestCase
         self::assertSame('validated', $page->items[0]->event);
         self::assertSame('figment_sol', $page->items[0]->provider);
         self::assertSame(1700003600, $page->items[0]->date);
-        self::assertNull($page->items[1]->movement);   // a daily reward
+        self::assertNull($page->items[1]->movement);   // a `null` movement is read as null
         self::assertSame(130.0, $page->items[1]->price);
 
         $this->staking->operations('jean@valjean.fr');
         self::assertSame('https://api.test/staking/jean%40valjean.fr/operations', $this->transport->last()['url']);
+
+        // one position: by the uuid `stake()` answers, or by the movement read
+        $this->staking->operations('c-1', movement: 'mv-1');
+        self::assertSame('https://api.test/staking/c-1/operations?movement=mv-1', $this->transport->last()['url']);
+        $this->staking->operations('c-1', offset: 0, limit: 20, movement: StakingMovement::fromArray(self::MOVEMENT));
+        self::assertSame('https://api.test/staking/c-1/operations?offset=0&limit=20&movement=' . self::MOVEMENT['uuid'], $this->transport->last()['url']);
+        $count = count($this->transport->requests);
+        foreach (['', '  ', StakingMovement::fromArray(['uuid' => ''] + self::MOVEMENT)] as $blank) {
+            try {
+                $this->staking->operations('c-1', movement: $blank);
+                self::fail('expected an InvalidArgumentException');
+            } catch (InvalidArgumentException $e) {
+                self::assertSame('movement must be a non-empty string', $e->getMessage());
+            }
+        }
+        self::assertCount($count, $this->transport->requests);
 
         $this->transport->willAnswer(200, self::json([
             'uuid' => 'stk-1', 'balances' => ['capital' => 4060.2, 'revenues' => 25.1],

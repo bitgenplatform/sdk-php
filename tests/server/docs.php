@@ -205,7 +205,7 @@ $movement = [
 ];
 $stakingOperations = [
     ['txId' => 'stk-op-1', 'movement' => 'MOVEMENT_UUID', 'asset' => 'SOL', 'kind' => 'STAKE', 'amount' => '2', 'price' => 128.4, 'value' => 256.8, 'event' => 'validated', 'provider' => 'figment_sol', 'date' => 1701003600],
-    ['txId' => 'stk-op-2', 'movement' => null, 'asset' => 'SOL', 'kind' => 'REWARD', 'amount' => '0.0123', 'price' => 130.0, 'value' => 1.6, 'event' => 'reward', 'provider' => 'figment_sol', 'date' => 1701090000],
+    ['txId' => 'stk-op-2', 'movement' => 'MOVEMENT_UUID', 'asset' => 'SOL', 'kind' => 'REWARD', 'amount' => '0.0123', 'price' => 130.0, 'value' => 1.6, 'event' => 'reward', 'provider' => 'figment_sol', 'date' => 1701090000],
 ];
 $stakingPortfolio = ['uuid' => 'staking-1', 'balances' => ['capital' => 256.8, 'revenues' => 1.6], 'histories' => ['capital' => history(256.8), 'revenues' => history(1.6)]];
 

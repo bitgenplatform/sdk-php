@@ -19,7 +19,7 @@ Examples use `$client`, a configured `BitgenClient` ([Configuration](../configur
 | `get($movement)` | Reads one movement and its position | `StakingMovement` |
 | `rewards($position, $amount = null)` | Claims the rewards of a position | `void` |
 | `unstake($position, $amount = null)` | Leaves a position, partially or entirely | `void` |
-| `operations($user, ...)` | Lists the staking operations of a customer | `Page<StakingOperation>` |
+| `operations($user, ...)` | Lists the staking operations of a customer — or of one of their positions | `Page<StakingOperation>` |
 | `portfolio($user)` | Reads the EUR balances and curves of a customer's staking | `StakingPortfolio` |
 
 Models of this resource, under `Bitgen\Sdk\Model`: `StakingMovement`, `StakingPosition`, `StakingPositionData`, `CoreRef`, `StakingOperation`, `StakingPortfolio`, `StakingBalances`, `StakingHistories`, `Created` — the constant classes `StakingMovementState`, `StakingMovementKind`, `StakingPositionState` — and the shared `Core`, `UserSummary`, `AssetRef`, `OrganizationSummary`, `History`.
@@ -218,12 +218,13 @@ The amount is deducted from the position immediately; the transfer is executed b
 ## Operations
 
 ```
-$client->staking->operations(UserRef $user, ?int $offset = null, ?int $limit = null): Page<StakingOperation>
+$client->staking->operations(UserRef $user, ?int $offset = null, ?int $limit = null, string|StakingMovement|null $movement = null): Page<StakingOperation>
 ```
 
 | Argument | Type | Description |
 |---|---|---|
 | `offset`, `limit` | `?int` | [Pagination](../concepts.md#pagination) |
+| `movement` | `string\|StakingMovement\|null` | Only the operations of this position: the uuid `stake` answers, or a `StakingMovement` of `list` or `movements` — its `reward` and `claim` entries included, and `count` counts them alone. A movement the API does not know, or not of this customer, answers an empty page |
 
 ```php
 <?php
@@ -233,6 +234,9 @@ $page = $client->staking->operations($customer, offset: 0, limit: 50);
 foreach ($page->items as $operation) {
     echo $operation->date, ' ', $operation->event, ' ', $operation->amount, ' ', $operation->value, PHP_EOL;   // 1701090000 reward 0.0123 1.6
 }
+
+// the history of one position: the uuid `stake` answered
+$history = $client->staking->operations($customer, movement: 'MOVEMENT_UUID');
 ```
 
 Returns a page of `StakingOperation`: `txId` (journal entry id), `movement` (uuid of the movement of the position — `reward` and `claim` entries carry it too — or `null`), `asset` (iso), `kind` (`StakingMovementKind::STAKE`, `UNSTAKE`, `WITHDRAW` or `REWARD` — `REWARD` for the `reward` and `claim` entries), `amount` (asset units, as a string), `price` (EUR price of the asset at that time), `value` (EUR value), `event` (`validated`, `failed`, `canceled`, `reward`, `claim` or `closed` — other values may appear), `provider` (connector name), `date` (epoch seconds). An unknown customer, or one outside your organization, answers `404 unknown_staking`.

@@ -400,8 +400,11 @@ if ($method === 'POST' && $segments === ['customer']) {
 } elseif ($method === 'POST' && $segments === ['account', 'register']) {
     $answer(201, ['uuid' => 'CUSTOMER_UUID']);
 } elseif ($method === 'PATCH' && $segments === ['account', 'register']) {
-    // An activation opens a session, unless the account may not sign in
-    $answer(202, array_merge($me, ['uuid' => 'CUSTOMER_UUID']));
+    // An activation opens a session — but an account an organization created, activated with the hash and the code
+    // of its link, answers its uuid alone: the password is set next
+    $body = json_decode((string) file_get_contents('php://input'), true);
+    $createdByAnOrganization = is_array($body) && isset($body['hash'], $body['code']);
+    $answer(202, $createdByAnOrganization ? ['uuid' => 'CUSTOMER_UUID'] : array_merge($me, ['uuid' => 'CUSTOMER_UUID']));
 } elseif ($method === 'GET' && $segments === ['account']) {
     $answer(200, $me);
 } elseif (in_array($method, ['PUT', 'DELETE'], true) && $segments === ['account']) {

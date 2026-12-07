@@ -215,21 +215,23 @@ class AccountResource
 
     /**
      * Activates an account, or sets the password of one an organization created. **No credentials are sent.**
-     * Two forms: a `$code` for an account that signed up on its own, and `$uuid` with `$hash` and `$password`
-     * for an account an organization created. Activating also accepts the invitation of that organization.
+     * Two forms: a `$code` — with the `$hash` the link of the activation email carries along — activates the
+     * account, and `$uuid` with `$hash` and `$password` sets the password of an account an organization created,
+     * once activated. Activating also accepts the invitation of that organization.
      *
-     * Answers the session the API opened — carry it with `$client->auth->use()` — or null when BITGEN only
-     * confirmed the account, which happens for an account that may not sign in.
+     * Answers the session the API opened — carry it with `$client->auth->use()` — or a `Created` when it opened
+     * none: an account an organization created, activated with its code, then sets its password with that uuid;
+     * an account that may not sign in is only confirmed.
      *
      * @throws BitgenException          the API answered an error, or no HTTP answer was received
      * @throws InvalidArgumentException an argument is invalid — nothing was sent
      */
-    public function activate(?string $code = null, ?string $hash = null, ?string $uuid = null, ?string $password = null): ?AuthSession
+    public function activate(?string $code = null, ?string $hash = null, ?string $uuid = null, ?string $password = null): AuthSession|Created
     {
         $body = self::compact(['code' => $code, 'hash' => $hash, 'uuid' => $uuid, 'password' => $password]);
         $answer = $this->http->send('PATCH', self::REGISTER_PATH, [], $body, [], self::secrets($password));
 
-        return SessionCredentials::readSession(Cast::answer($answer));
+        return SessionCredentials::readActivation(Cast::answer($answer));
     }
 
     /**

@@ -16,7 +16,10 @@ final readonly class CustomerSetup
         public string $locale,
         /** Category chosen at signup — `OrganizationCategory` lists the known values: `CUSTOMER`, `B2B` */
         public string $choosenOrganization,
-        /** Activation email pending: the customer is invisible to bank / custody / trading / staking until they activate */
+        /**
+         * Whether the customer was created with an activation email — the value given at creation, kept once they
+         * activate: `state` says whether they have (`CREATED` until then)
+         */
         public bool $needActivation,
         /** Whether the customer accepts BITGEN emails */
         public bool $notify,

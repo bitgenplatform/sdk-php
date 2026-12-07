@@ -7,6 +7,7 @@ namespace Bitgen\Sdk\Http;
 use Bitgen\Sdk\Exception\BitgenException;
 use Bitgen\Sdk\Model\AuthSession;
 use Bitgen\Sdk\Model\Cast;
+use Bitgen\Sdk\Model\Created;
 use Bitgen\Sdk\Model\UserOrganization;
 use InvalidArgumentException;
 use LogicException;
@@ -250,7 +251,7 @@ final class SessionCredentials implements Credentials
 
     /**
      * What a sign-in — or an activation that opens one — answered, read as a session. Null when the answer
-     * carries no token to send: an activation that only confirms the account, or a malformed token.
+     * carries no token to send: an activation that answered the uuid of the account alone, or a malformed token.
      *
      * @internal
      *
@@ -274,6 +275,30 @@ final class SessionCredentials implements Credentials
             $tfaPending,
             $tfaPending ? null : Cast::objects($answer, 'organizations', UserOrganization::fromArray(...)),
         );
+    }
+
+    /**
+     * What an activation answered: the session it opened, or `{ uuid }` when it opened none. An answer that carries
+     * a session the SDK cannot send, or neither a session nor a uuid, is reported rather than read as a confirmation.
+     *
+     * @internal
+     *
+     * @param array<string, mixed> $answer
+     *
+     * @throws BitgenException
+     */
+    public static function readActivation(array $answer): AuthSession|Created
+    {
+        $session = self::readSession($answer);
+        if ($session !== null) {
+            return $session;
+        }
+        $uuid = $answer['uuid'] ?? null;
+        if (!isset($answer['session']) && !isset($answer['checker']) && is_string($uuid) && $uuid !== '') {
+            return new Created($uuid);
+        }
+
+        throw new BitgenException(0, 'session_not_opened');
     }
 
     /**

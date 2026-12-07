@@ -7,7 +7,9 @@ namespace Bitgen\Sdk\Tests\Resource;
 use Bitgen\Sdk\Exception\BitgenException;
 use Bitgen\Sdk\Http\HttpClient;
 use Bitgen\Sdk\Http\SessionCredentials;
+use Bitgen\Sdk\Model\AuthSession;
 use Bitgen\Sdk\Model\CollaborationState;
+use Bitgen\Sdk\Model\Created;
 use Bitgen\Sdk\Model\Locale;
 use Bitgen\Sdk\Model\TfaMode;
 use Bitgen\Sdk\Resource\AccountResource;
@@ -367,7 +369,7 @@ final class AccountResourceTest extends TestCase
         self::assertCount(3, $this->transport->requests);
     }
 
-    public function testActivateAnswersTheSessionTheApiOpenedOrNull(): void
+    public function testActivateAnswersTheSessionTheApiOpenedOrTheUuidOfTheAccount(): void
     {
         $account = $this->keyed();
         $this->transport->willAnswer(202, self::json([
@@ -380,7 +382,7 @@ final class AccountResourceTest extends TestCase
         self::assertSame('PATCH', $this->transport->last()['method']);
         self::assertSame('https://api.test/account/register', $this->transport->last()['url']);
         self::assertArrayNotHasKey('Api-key', $this->transport->last()['headers']);
-        self::assertNotNull($session);
+        self::assertInstanceOf(AuthSession::class, $session);
         self::assertSame('user-uuid', $session->user);
         self::assertSame(self::TOKEN, $session->token);
         self::assertSame(1796158120, $session->endAt);
@@ -389,9 +391,43 @@ final class AccountResourceTest extends TestCase
         self::assertSame('org-uuid', ($session->organizations ?? [])[0]->uuid ?? null);
         self::assertCount(1, $session->organizations ?? []);
 
-        // an account that may not sign in is only confirmed: no session to carry
+        // an account an organization created opens no session with its code: the uuid sets its password next
         $this->transport->willAnswer(202, self::json(['uuid' => 'user-uuid']));
-        self::assertNull($account->activate(code: 'a-code'));
+        self::assertEquals(new Created('user-uuid'), $account->activate(code: 'a-code', hash: 'a-hash'));
+        self::assertSame(['code' => 'a-code', 'hash' => 'a-hash'], json_decode((string) $this->transport->last()['body'], true, 512, JSON_THROW_ON_ERROR));
+        $this->transport->willAnswer(202, self::json(['uuid' => 'user-uuid', 'session' => null]));
+        self::assertEquals(new Created('user-uuid'), $account->activate(code: 'a-code'));
+
+        // a second factor still awaited is a session to complete, not a confirmation
+        $this->transport->willAnswer(202, self::json(['token' => self::TOKEN, 'checker' => 'tfa', 'isAuth' => false]));
+        $pending = $account->activate(code: 'a-code');
+        self::assertInstanceOf(AuthSession::class, $pending);
+        self::assertTrue($pending->isTfaRequired);
+        self::assertSame(self::TOKEN, $pending->token);
+    }
+
+    public function testActivateReportsAnAnswerWithNeitherASessionItCanSendNorAUuid(): void
+    {
+        $account = $this->keyed();
+        $answers = [
+            'malformed token' => ['uuid' => 'user-uuid', 'session' => ['accessToken' => "tok\r\nInjected: yes"]],
+            'second factor without token' => ['uuid' => 'user-uuid', 'checker' => 'tfa', 'isAuth' => false],
+            'empty' => [],
+            'blank uuid' => ['uuid' => ''],
+            'numeric uuid' => ['uuid' => 42],
+        ];
+        foreach ($answers as $name => $answer) {
+            $this->transport->willAnswer(202, self::json($answer));
+            $before = count($this->transport->requests);
+            try {
+                $account->activate(code: 'a-code');
+                self::fail('expected a BitgenException for ' . $name);
+            } catch (BitgenException $e) {
+                self::assertSame(0, $e->status, $name);
+                self::assertSame('session_not_opened', $e->errorCode, $name);
+            }
+            self::assertCount($before + 1, $this->transport->requests, $name);
+        }
     }
 
     public function testAnApiKeyIsRefusedBeforeAnyRequestOnEverythingThatNeedsASession(): void
@@ -450,7 +486,8 @@ final class AccountResourceTest extends TestCase
         $account->requestPasswordReset('user@example.com');
         $account->resetPassword('reset-code', self::NEW_PASSWORD);
         $account->register('user@example.com', self::NEW_PASSWORD);
-        self::assertSame(self::TOKEN, $account->activate(uuid: 'user-uuid', hash: 'a-hash', password: self::NEW_PASSWORD)?->token);
+        $activated = $account->activate(uuid: 'user-uuid', hash: 'a-hash', password: self::NEW_PASSWORD);
+        self::assertSame(self::TOKEN, $activated instanceof AuthSession ? $activated->token : null);
 
         self::assertSame([
             'GET https://api.test/account', 'POST https://api.test/account/security/password', 'PATCH https://api.test/account/security/password',

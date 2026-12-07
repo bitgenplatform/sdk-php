@@ -130,7 +130,7 @@ Returns a page of `Customer`:
 | `login` | The email |
 | `account` | `CustomerAccount`: `email`, `firstname`, `lastname`, `fin` (tax identification number), `birthdate` (date of birth, epoch seconds, or `null`), `phoneZone` and `phoneNumber` (dialing code, `+33` by default, and the number as an integer), `address` (`AccountAddress`: `uuid`, `address`, `state` — the state of the address record — or `null`), `referralCode` (the customer's own referral code, generated at creation) |
 | `client` | `CustomerClient`: `roles` (platform roles of the account — always `ROLE_USER` for a customer), `hasTfa` (two-factor authentication enabled), `hasPhishing` (anti-phishing code enabled), `isValid` (`true` once the account has been activated) |
-| `action->setup` | `CustomerSetup`: `theme` (theme of the BITGEN web application, `light` by default), `currency` (display currency, `EUR`), `locale` (language of the web application and of the emails: `Locale::FR` or `Locale::EN`), `choosenOrganization` (category chosen at signup: `OrganizationCategory::CUSTOMER`, `B2B` — a string, compare it with the constants), `needActivation` (activation email pending), `notify` (whether the customer accepts BITGEN emails), `onboarding` (whether the web onboarding has been completed) |
+| `action->setup` | `CustomerSetup`: `theme` (theme of the BITGEN web application, `light` by default), `currency` (display currency, `EUR`), `locale` (language of the web application and of the emails: `Locale::FR` or `Locale::EN`), `choosenOrganization` (category chosen at signup: `OrganizationCategory::CUSTOMER`, `B2B` — a string, compare it with the constants), `needActivation` (created with an activation email — it stays so once they activate: `state` says whether they have), `notify` (whether the customer accepts BITGEN emails), `onboarding` (whether the web onboarding has been completed) |
 | `identity` | The KYC or KYB file of the customer ([Identity](#identity)) |
 | `business` | The businesses of the customer, each with its KYB file: a list of `CustomerBusiness` (`identity`) |
 | `collaborations->collaborator` | The customer's attachment to your organization, a list of `CollaboratorLink`: `uuid`, `state` (`WAIT` until activation, then `ENABLED`; `REVOKED` once removed), `roles` (`ROLE_USER` for a customer), `organization` (its name), `organizationUuid`, `manager` (uuid of the collaborator in charge of them) |
@@ -150,7 +150,7 @@ $client->customer->get(UserRef $user): Account
 
 $account = $client->customer->get($customer);
 
-echo $account->setup->needActivation ? 'activation pending' : 'activated', PHP_EOL;
+echo $account->setup->needActivation ? 'created with an activation email' : 'usable from its creation', PHP_EOL;
 echo $account->identity->state, PHP_EOL;   // VALIDATED once the verification is done
 ```
 
@@ -163,7 +163,7 @@ Returns an `Account`:
 | `business` | The businesses of the customer, each with its KYB file: a list of `CustomerBusiness` |
 | `account` | The same `CustomerAccount` as `Customer`, with `address` reduced to `uuid` and `address` (`state` is `null`) |
 | `notifications` | `AccountNotifications` — email preferences: `login` (login-related emails), `newsletter` (BITGEN newsletter) |
-| `setup` | The same `CustomerSetup` as `Customer->action->setup`: theme, display currency, language, category chosen at signup, activation pending, BITGEN emails accepted, onboarding completed |
+| `setup` | The same `CustomerSetup` as `Customer->action->setup`: theme, display currency, language, category chosen at signup, activation email at creation, BITGEN emails accepted, onboarding completed |
 
 An unknown customer answers `404 unknown_user`.
 

@@ -9,8 +9,10 @@ declare(strict_types=1);
 
 use Bitgen\Sdk\BitgenClient;
 use Bitgen\Sdk\Exception\BitgenException;
+use Bitgen\Sdk\Model\AuthSession;
 use Bitgen\Sdk\Model\CollaborationRole;
 use Bitgen\Sdk\Model\CollaborationState;
+use Bitgen\Sdk\Model\Created;
 use Bitgen\Sdk\Model\OrganizationMode;
 use Bitgen\Sdk\Model\TfaMode;
 use Bitgen\Sdk\Version;
@@ -74,6 +76,11 @@ check('the invitation awaiting an answer is there', $waiting->state === Collabor
 check('the second factor offers its secret', $me->client->tfa !== null);
 $links = $signed->account->collaborations();
 check('account.collaborations answers a page', $links->count >= 0);
+// an account an organization created activates in two calls: the hash and the code of its link answer its uuid, the password opens the session
+$activated = $signed->account->activate(code: 'CODE_FROM_THE_EMAIL', hash: 'HASH_FROM_THE_EMAIL');
+check('account.activate answers the uuid when it opens no session', $activated instanceof Created && $activated->uuid === 'CUSTOMER_UUID');
+$opened = $activated instanceof Created ? $signed->account->activate(hash: 'HASH_FROM_THE_EMAIL', uuid: $activated->uuid, password: 'THEIR_PASSWORD') : null;
+check('account.activate then opens the session with the password', $opened instanceof AuthSession && $opened->token !== '');
 
 // organization: the list, one read, the write
 $page = $keyed->organization->list(limit: 10);

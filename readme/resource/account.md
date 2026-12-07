@@ -21,7 +21,7 @@ Examples use `$client`, a `BitgenClient` configured with a login and a password 
 | `requestPasswordReset($login)` | Emails the link that sets a new password — no credentials sent | `void` |
 | `resetPassword($code, $password)` | Sets the new password with the code of that email — no credentials sent | `void` |
 | `register($login, $password, ...)` | Signs up a new account — no credentials sent | `Created` |
-| `activate(...)` | Activates an account, and answers the session it opened | `?AuthSession` |
+| `activate(...)` | Activates an account: answers the session it opened, or the uuid of the account | `AuthSession\|Created` |
 
 Models of this resource, under `Bitgen\Sdk\Model`: `Me`, `MeClient`, `MeTfa`, `MeSession`, `TfaMode`.
 
@@ -251,27 +251,34 @@ echo $created->uuid, PHP_EOL;                      // CUSTOMER_UUID
 ## Activate
 
 ```
-$client->account->activate(?string $code = null, ?string $hash = null, ?string $uuid = null, ?string $password = null): ?AuthSession
+$client->account->activate(?string $code = null, ?string $hash = null, ?string $uuid = null, ?string $password = null): AuthSession|Created
 ```
 
 | Parameter | Type | Description |
 |---|---|---|
-| `$code` | `?string` | Activation code of the email, for an account that signed up |
-| `$hash` | `?string` | The other half of the link, where the email carries both |
-| `$uuid` | `?string` | With `$hash` and `$password`: the account whose password is being set |
+| `$code` | `?string` | Activation code — the link of the activation email carries it, with the `$hash` |
+| `$hash` | `?string` | The other part of that link: with `$code`, or with `$uuid` and `$password` |
+| `$uuid` | `?string` | With `$hash` and `$password`: the account whose password is being set — the uuid its activation answered |
 | `$password` | `?string` | The password to set, for an account an organization created |
 
-**No credentials are sent.** Two forms: an account that signed up on its own activates with its `$code`, and an account an organization created sets its password with `$uuid`, `$hash` and `$password`. Activating also accepts the invitation of the organization that created the account, if there was one.
+**No credentials are sent.** An account that signed up on its own activates with its `$code`, and gets a session. An account an organization created goes in two calls, in this order: its `$hash` and `$code` — the link of its activation email carries both — activate it and answer its uuid alone, then its `$uuid`, `$hash` and `$password` set its password and open the session. A password set before the activation is kept, but the call answers `401 login_failed`. Activating also accepts the invitation of the organization that created the account, if there was one.
 
-The answer is the session the API opened — carry it with `$client->auth->use()` — or `null` when BITGEN only confirmed the account, which happens for an account that may not sign in. That session carries the `organizations` of the account, as a sign-in does ([Sign in](auth.md#login)). Like the other public calls, it goes without a scope.
+The answer is the session the API opened — carry it with `$client->auth->use()` — or a `Created` when it opened none: the activation of an account an organization created, and both calls for an account that may not sign in. `instanceof AuthSession` tells them apart. That session carries the `organizations` of the account, as a sign-in does ([Sign in](auth.md#login)). An answer that carries neither a session the SDK can send nor a uuid is reported as `0 session_not_opened`. Like the other public calls, it goes without a scope.
 
 ```php
 <?php
 
-$session = $client->account->activate(code: 'CODE_FROM_THE_EMAIL');
+use Bitgen\Sdk\Model\AuthSession;
 
-if ($session !== null) {
-    $client->auth->use($session->token);           // the client carries that session from now on
+$activated = $client->account->activate(code: 'CODE_FROM_THE_EMAIL', hash: 'HASH_FROM_THE_EMAIL');
+
+// an account an organization created opens no session with its code: its uuid sets its password next
+$answer = $activated instanceof AuthSession
+    ? $activated
+    : $client->account->activate(hash: 'HASH_FROM_THE_EMAIL', uuid: $activated->uuid, password: 'THEIR_PASSWORD');
+
+if ($answer instanceof AuthSession) {
+    $client->auth->use($answer->token);            // the client carries that session from now on
 }
 ```
 
@@ -281,11 +288,13 @@ In addition to the [common errors](../errors.md#common-errors):
 
 | Status | Code | Meaning |
 |---|---|---|
+| `0` | `session_not_opened` | `activate`: the answer carries neither a session the SDK can send nor the uuid of the account. Raised by the SDK, after the request |
 | `400` | `invalid_fin` | The tax number is longer than 100 characters |
 | `400` | `invalid_password_strength` | The new password does not hold the policy of the platform |
 | `400` | `invalid_tfa_secret` | The secret given is not the Base32 secret just read |
 | `401` | `invalid_old_password` | The password in use does not match |
 | `401` | `tfa_corrupted` | BITGEN cannot read the secret stored for this account |
+| `401` | `login_failed` | `activate`: the password was set on an account that is not activated — not yet, frozen or closed —, and is kept all the same |
 | `403` | `platform_admin_required` | Closing an account is kept for BITGEN's administrators |
 | `403` | `not_compliance` | The address of an account is written by the compliance of its organization |
 | `403` | `bad_referrer` | The referral code given designates nobody |
@@ -297,6 +306,7 @@ In addition to the [common errors](../errors.md#common-errors):
 | `409` | `email_already_used` | Another account already holds this email |
 | `409` | `tfa_already_enabled` | The second factor is already on |
 | `410` | `register_service_closed` | BITGEN does not take sign-ups on this platform |
+| `410` | `service_closed` | `activate`: BITGEN takes no activation either while sign-ups are closed |
 | `410` | `account_unavailable` | The account was created too long ago to be activated now |
 | `411` | `bad_password` | The password does not hold the policy of the platform |
 | `412` | `account_unavailable` | The account does not await an activation |
@@ -314,7 +324,9 @@ In addition to the [common errors](../errors.md#common-errors):
 | `417` | `bad_code` | The activation code does not match |
 | `422` | `invalid_include_revoked` | `$includeRevoked` is neither `true` nor `false` |
 | `423` | `service_restricted` | BITGEN only takes sign-ups that carry a referral code |
+| `423` | `service_closed` | `activate`: sign-in is closed on the platform — the account is activated, or its password set, all the same |
 | `424` | `account_resources_locked` | The code for a new password is past its fifteen minutes |
+| `429` | `account_throttled` | `activate`: three refused sign-ins in a row locked the account for a while — it is activated, or its password set, all the same |
 
 ## Related
 

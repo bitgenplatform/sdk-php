@@ -15,6 +15,7 @@ use Bitgen\Sdk\Model\AlertSeverity;
 use Bitgen\Sdk\Model\AlertState;
 use Bitgen\Sdk\Model\AlertType;
 use Bitgen\Sdk\Model\ApikeyDuration;
+use Bitgen\Sdk\Model\AuthSession;
 use Bitgen\Sdk\Model\Collaboration;
 use Bitgen\Sdk\Model\CollaborationRole;
 use Bitgen\Sdk\Model\Collaborator;
@@ -320,6 +321,19 @@ function writesItsSecurity(): void
     $client->account->password('OLD_PASSWORD', 'NEW_PASSWORD');
     $client->account->tfa(TfaMode::DISABLED, '123456');
     $client->account->phishing('blue horse battery');
+}
+
+/** An activation answers the session it opened, or the uuid with which the password is set next */
+function activatesAnAccount(): string
+{
+    $client = signedIn();
+    $activated = $client->account->activate(code: 'CODE', hash: 'HASH');
+    if ($activated instanceof AuthSession) {
+        return $client->auth->use($activated->token)->token;
+    }
+    $opened = $client->account->activate(hash: 'HASH', uuid: $activated->uuid, password: 'THEIR_PASSWORD');
+
+    return $opened instanceof AuthSession ? $opened->token : $opened->uuid;
 }
 
 function catchesTheErrors(): string
